@@ -1,0 +1,23 @@
+- Should be deployable to Vercel with detailed instructions on how to do it. Also add detailed instruction on how to deploy locally for check and development.
+- Should have a NestJS backend.
+- Should have a React frontend with TailwindCSS.
+- Design should be kept light simple and easy.
+- Should contain a basic user registration with username and password. The main functionality shouldn't be available without registration and login.
+- Each user should have a limit on summary request count.
+    - User should be able to easily see how many requests left.
+- Requests with summary results should be cached so same request does not use  more AI provider tokens.
+- If possible, user should be able to add his own AI provider credentials and keys to use instead of the default AI provider.
+- All possible AI providers which are mentioned in spec should be usable with the option to select which to use.
+- README.md should also contain suggestions on what may be or should be implemented next but is out of scope.
+- README.md should mention limitations of the solutions.
+- There should be a reasonable limit on a request size. User should see how much of that limit used when entering the request.
+- There should be option to upload .txt or .md request instead of typing it in.
+- The language of the request should be autodetected from the request and the result summary should match the language of the request.
+    - There should be an option to override detected language if user prefers the summary in other language.
+- Investigate what instructions (prompt) should be sent to AI provider to implement the main functionality.
+    - Should the instructions (prompt) be in the same language a the request or can we have the same instructions for all requests?
+    - Investigate and suggest if there should there be some options which will affect the instructions (prompt) or maybe different instructions (prompt) for some different cases.
+- The UI language should be selectable from English and Russian and saved as a setting for each user.
+    - Investigate and suggest where to save the language settings? Is the browser storage Ok for it?
+    - Detect the preferred UI language by default based on browser settings.
+- The code should be tested and documented.
