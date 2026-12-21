@@ -8,7 +8,7 @@ This repository implements the Meeting Summary web app described in `spec/meetin
 2. `docs/implementation-plan.md` is the ordered delivery plan and records resolved implementation choices. Follow its slices in order.
 3. If the spec and plan conflict, or you need to deviate from either, stop and report the conflict/decision instead of silently changing behavior.
 
-Current repository state: the application is not scaffolded yet. The spec, this file, the plan, and `.opencode/` workflow files exist. Start with slice S0 in the plan unless the user asks for a different slice.
+Current repository state: implementation of plan slices S0–S6 is complete in the working tree (with tests, README, and `.env.example`), except deployment-only and manual verification items noted in `IMPLEMENTATION_DOUBTS.md` (real Vercel preview/production deployment and the physical 360 px/keyboard-only visual pass); those plan checkboxes remain open. Root `npm run dev` (via `predev`), `typecheck`, `test`, `build`, and `build:vercel` build `shared` before using it; workspace-focused dev/test commands require `npm run build -w shared` once after a fresh clone.
 
 ## OpenCode workflow
 
@@ -19,7 +19,7 @@ Current repository state: the application is not scaffolded yet. The spec, this 
 - Use `/spec-review` (or the `spec-reviewer` subagent) for a read-only review of substantial changes. Address must-fix findings yourself.
 - When a task is done, tick its checkbox in `docs/implementation-plan.md` only after code and tests pass; add a short evidence note for non-obvious checks. Leave unchecked work unchecked and report remaining items.
 
-## Planned root commands
+## Root commands
 
 These names are the contract for scripts created in S0/S1. If a script name must change, update the plan and this file in the same change.
 

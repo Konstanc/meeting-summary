@@ -1,0 +1,25 @@
+{
+  "name": "meeting-summary",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "predev": "npm run build -w shared",
+    "dev": "concurrently -n backend,frontend -c blue,green \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "build": "npm run build -w shared && npm run build -w backend && npm run build -w frontend",
+    "build:vercel": "npm run build -w shared && npm run build -w frontend",
+    "typecheck": "npm run build -w shared && npm run typecheck -w shared && npm run typecheck -w backend && npm run typecheck -w frontend && tsc --noEmit -p tsconfig.api.json",
+    "test": "npm run build -w shared && npm run test -w backend && npm run test -w frontend",
+    "test:unit": "npm run build -w shared && npm run test:unit -w backend",
+    "test:integration": "npm run build -w shared && npm run test:integration -w backend",
+    "db:generate": "npm run db:generate -w backend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "typescript": "^5.7.3"
+  }
+}
