@@ -43,6 +43,7 @@ describe("logged-in language switching", () => {
     await user.click(screen.getByRole("menuitemradio", { name: "Русский" }));
 
     expect(document.documentElement.lang).toBe("ru");
+    expect(document.title).toBe("Итоги и задачи");
     expect(await screen.findByLabelText("Текст встречи")).toHaveValue("Keep this text");
     expect(screen.getByRole("button", { name: "Создать конспект" })).toBeInTheDocument();
     expect(trigger).toBeDisabled();
@@ -81,6 +82,7 @@ describe("logged-in language switching", () => {
     expect(trigger.getAttribute("aria-describedby")).toBe(alert.id);
     await waitFor(() => expect(trigger).toHaveAttribute("aria-label", "Language: English"));
     expect(document.documentElement.lang).toBe("en");
+    expect(document.title).toBe("Recap & Tasks");
     expect(screen.getByLabelText("Meeting transcript")).toBeInTheDocument();
     expect(window.localStorage.getItem("ms.preauth.uiLanguage")).toBeNull();
   });

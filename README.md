@@ -1,6 +1,6 @@
-# Meeting Summary
+# Recap & Tasks
 
-Meeting Summary is a small web application that turns a pasted or uploaded meeting transcript into:
+Recap & Tasks is a small web application that turns a pasted or uploaded meeting transcript into:
 
 1. A brief, faithful summary of the meeting.
 2. A list of concrete tasks with an **owner** and a **deadline only when they were explicitly stated** in the transcript.

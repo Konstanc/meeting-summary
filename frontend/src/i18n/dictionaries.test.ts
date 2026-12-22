@@ -42,6 +42,8 @@ describe("i18n dictionaries", () => {
   });
 
   it("localizes key UI strings in both languages", () => {
+    expect(en.common.appName).toBe("Recap & Tasks");
+    expect(ru.common.appName).toBe("Итоги и задачи");
     expect(en.result.summaryHeading).toBe("Meeting Summary");
     expect(en.result.tasksHeading).toBe("Tasks");
     expect(ru.result.tasksHeading).toBe("Задачи");

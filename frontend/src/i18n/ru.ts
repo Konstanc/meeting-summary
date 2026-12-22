@@ -2,7 +2,7 @@ import type { Translations } from "./en";
 
 export const ru: Translations = {
   common: {
-    appName: "Meeting Summary",
+    appName: "Итоги и задачи",
     loading: "Загрузка…",
     retry: "Повторить",
     unknownLanguage: "Не определён",

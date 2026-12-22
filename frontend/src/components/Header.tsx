@@ -42,21 +42,23 @@ export function Header() {
         </Link>
 
         <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-          <Link
-            to="/settings"
-            aria-label={t("navigation.settingsForUser", { username: me.username })}
-            className="rounded font-medium text-slate-700 hover:text-indigo-700 hover:underline"
-            data-testid="header-username"
-          >
-            {me.username}
-          </Link>
-          <span
-            className="text-slate-700"
-            data-testid="quota-display"
-            aria-live="polite"
-          >
-            {t("quota.remaining", { remaining: me.usage.remaining, limit: me.usage.limit })}
-          </span>
+          <div className="flex flex-col items-start leading-tight">
+            <Link
+              to="/settings"
+              aria-label={t("navigation.settingsForUser", { username: me.username })}
+              className="rounded font-medium text-slate-700 hover:text-indigo-700 hover:underline"
+              data-testid="header-username"
+            >
+              {me.username}
+            </Link>
+            <span
+              className="text-xs text-slate-500"
+              data-testid="quota-display"
+              aria-live="polite"
+            >
+              {t("quota.remaining", { remaining: me.usage.remaining, limit: me.usage.limit })}
+            </span>
+          </div>
           <LanguageSwitcher
             id="header-language-switcher"
             labelKey="language.short"

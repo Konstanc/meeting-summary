@@ -18,6 +18,12 @@ const resources = {
 
 let initialized = false;
 
+function applyDocumentTitle(): void {
+  if (typeof document !== "undefined") {
+    document.title = i18n.t("common.appName");
+  }
+}
+
 /**
  * Initializes react-i18next synchronously with local resources so the first render
  * already uses the correct language (explicit pre-auth choice or browser detection).
@@ -35,6 +41,11 @@ export function initializeI18n(initialLanguage: UiLanguage = getInitialLoggedOut
     returnNull: false,
   });
   applyDocumentLang(initialLanguage);
+  applyDocumentTitle();
+  // Keep the localized document title in sync when the UI language changes at runtime.
+  // Remove first so repeated initialization (e.g. HMR) cannot register duplicate listeners.
+  i18n.off("languageChanged", applyDocumentTitle);
+  i18n.on("languageChanged", applyDocumentTitle);
   return i18n;
 }
 

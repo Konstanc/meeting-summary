@@ -1,6 +1,6 @@
 export const en = {
   common: {
-    appName: "Meeting Summary",
+    appName: "Recap & Tasks",
     loading: "Loading…",
     retry: "Retry",
     unknownLanguage: "Unknown",
