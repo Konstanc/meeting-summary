@@ -197,9 +197,9 @@ describe("workspace options, loading and results", () => {
     expect(summaryRequest?.body).toEqual({
       text: "Привет команда",
       outputLanguage: "ru",
-      provider: "openai",
-      model: "gpt-4o",
     });
+    expect(screen.queryByLabelText("Provider")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Model")).not.toBeInTheDocument();
     expect(screen.getByTestId("quota-display")).toHaveTextContent("Requests left: 18 of 20");
 
     // Changing the output language after a result does not auto-submit and emphasizes the mismatch.
@@ -208,160 +208,6 @@ describe("workspace options, loading and results", () => {
     expect(await screen.findByText(/differs from the displayed result/)).toBeInTheDocument();
     expect(textarea).toHaveValue("  Привет команда  ");
     expect(screen.getByTestId("result-panel")).toBeInTheDocument();
-  });
-
-  it("persists provider/model changes via PATCH and sends selections in the summarize request", async () => {
-    const user = userEvent.setup();
-    const baseMe = createMe();
-    let currentProvider = "openai";
-    let currentModel = "gpt-4o";
-    const makeMe = () =>
-      createMe({ preferredProvider: currentProvider as "openai", preferredModel: currentModel });
-    const patchDeferred = deferred<MockRouteResult>();
-    const { controller } = renderApp({
-      me: baseMe,
-      handler: async (request) => {
-        if (request.method === "PATCH" && request.url === "/api/users/me") {
-          return patchDeferred.promise;
-        }
-        if (request.method === "POST" && request.url === "/api/summaries") {
-          return { status: 200, body: createSummaryResponse() };
-        }
-        return null;
-      },
-    });
-    await workspaceReady();
-
-    const providerSelect = screen.getByLabelText("Provider") as HTMLSelectElement;
-    const modelSelect = screen.getByLabelText("Model") as HTMLSelectElement;
-    expect(Array.from(providerSelect.options).map((o) => o.value)).toEqual([
-      "openai",
-      "anthropic",
-      "deepseek",
-    ]);
-    expect(providerSelect.options[1].textContent).toBe("Anthropic (unavailable)");
-    expect(Array.from(modelSelect.options).map((o) => o.value)).toEqual(["gpt-4o", "gpt-4o-mini"]);
-    expect(modelSelect).toHaveValue("gpt-4o");
-
-    await user.selectOptions(providerSelect, "anthropic");
-    expect(providerSelect).toBeDisabled();
-    expect(modelSelect).toBeDisabled();
-    expect(modelSelect).toHaveValue("claude-sonnet-4-5");
-    const patchRequest = controller.requests.find((r) => r.url === "/api/users/me");
-    expect(patchRequest?.body).toEqual({ preferredProvider: "anthropic" });
-
-    currentProvider = "anthropic";
-    currentModel = "claude-sonnet-4-5";
-    await act(async () => {
-      patchDeferred.resolve({ status: 200, body: makeMe() });
-    });
-    await waitFor(() => expect(providerSelect).toBeEnabled());
-    expect(providerSelect).toHaveValue("anthropic");
-    expect(modelSelect).toHaveValue("claude-sonnet-4-5");
-    expect(screen.getByText(/No API key is configured for this provider/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Go to Settings" })).toHaveAttribute("href", "/settings");
-
-    fireEvent.change(screen.getByLabelText("Meeting transcript"), { target: { value: "Notes" } });
-    expect(screen.getByRole("button", { name: "Summarize" })).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "Summarize" }));
-    await screen.findByTestId("result-panel");
-    expect(controller.requests.find((r) => r.url === "/api/summaries")?.body).toMatchObject({
-      provider: "anthropic",
-      model: "claude-sonnet-4-5",
-    });
-  });
-
-  it("uses the visible optimistic provider/model when summarize is submitted while a preference PATCH is pending", async () => {
-    const user = userEvent.setup();
-    const patchDeferred = deferred<MockRouteResult>();
-    const { controller } = renderApp({
-      me: createMe(),
-      handler: (request) => {
-        if (request.method === "PATCH" && request.url === "/api/users/me") {
-          return patchDeferred.promise;
-        }
-        if (request.method === "POST" && request.url === "/api/summaries") {
-          return {
-            status: 200,
-            body: createSummaryResponse({
-              meta: {
-                provider: "deepseek",
-                model: "deepseek-chat",
-                requestsRemaining: 18,
-                requestLimit: 20,
-              },
-            }),
-          };
-        }
-        return null;
-      },
-    });
-    await workspaceReady();
-    const providerSelect = screen.getByLabelText("Provider") as HTMLSelectElement;
-    const modelSelect = screen.getByLabelText("Model") as HTMLSelectElement;
-
-    await user.selectOptions(providerSelect, "deepseek");
-    expect(providerSelect).toBeDisabled();
-    expect(providerSelect).toHaveValue("deepseek");
-    expect(modelSelect).toHaveValue("deepseek-chat");
-
-    fireEvent.change(screen.getByLabelText("Meeting transcript"), {
-      target: { value: "Submit while preference PATCH is pending" },
-    });
-    await user.click(screen.getByRole("button", { name: "Summarize" }));
-    await screen.findByTestId("result-panel");
-
-    expect(controller.requests.find((r) => r.url === "/api/summaries")?.body).toMatchObject({
-      provider: "deepseek",
-      model: "deepseek-chat",
-    });
-    expect(screen.getByTestId("quota-display")).toHaveTextContent("Requests left: 18 of 20");
-
-    await act(async () => {
-      patchDeferred.resolve({
-        status: 200,
-        body: createMe({ preferredProvider: "deepseek", preferredModel: "deepseek-chat" }),
-      });
-    });
-    await waitFor(() => expect(providerSelect).toBeEnabled());
-    expect(providerSelect).toHaveValue("deepseek");
-    // The late preference response carries a stale usage snapshot; scoped
-    // merging must keep the newer quota from the summarize response.
-    expect(screen.getByTestId("quota-display")).toHaveTextContent("Requests left: 18 of 20");
-  });
-
-  it("patches only preferredModel when changing the model and reverts with an alert on failure", async () => {
-    const user = userEvent.setup();
-    let failNextPatch = false;
-    const { controller } = renderApp({
-      me: createMe(),
-      handler: (request) => {
-        if (request.method === "PATCH" && request.url === "/api/users/me") {
-          if (failNextPatch) return errorResult("VALIDATION_ERROR", 400);
-          return {
-            status: 200,
-            body: createMe({ preferredModel: "gpt-4o-mini" }),
-          };
-        }
-        return null;
-      },
-    });
-    await workspaceReady();
-    const providerSelect = screen.getByLabelText("Provider");
-    const modelSelect = screen.getByLabelText("Model");
-
-    await user.selectOptions(modelSelect, "gpt-4o-mini");
-    await waitFor(() => expect(modelSelect).toBeEnabled());
-    expect(controller.requests.find((r) => r.url === "/api/users/me")?.body).toEqual({
-      preferredModel: "gpt-4o-mini",
-    });
-
-    failNextPatch = true;
-    await user.selectOptions(providerSelect, "deepseek");
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Could not save provider settings.");
-    expect(providerSelect).toHaveValue("openai");
-    expect(modelSelect).toHaveValue("gpt-4o-mini");
   });
 
   it("shows loading state, prevents double submit, uses the submitted snapshot while allowing edits", async () => {
@@ -574,20 +420,18 @@ describe("workspace errors, retry and quota", () => {
     expect(controller.requests.filter((r) => r.url === "/api/summaries")).toHaveLength(1);
   });
 
-  it("does not show quota guidance when the selected provider uses the user's own key", async () => {
+  it("does not show quota guidance when OpenCode uses the user's own key", async () => {
     const user = userEvent.setup();
-    const me = createMe({
-      preferredProvider: "deepseek",
-      preferredModel: "deepseek-chat",
-      usage: { limit: 20, used: 20, remaining: 0 },
-    });
+    const me = withProvider(
+      createMe({ usage: { limit: 20, used: 20, remaining: 0 } }),
+      { available: true, keySource: "user", userKeyLast4: "9f2c" },
+    );
     renderApp({ me, handler: () => null });
     await workspaceReady();
     expect(screen.getByTestId("quota-display")).toHaveTextContent("Requests left: 0 of 20");
     expect(screen.queryByTestId("quota-guidance")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Meeting transcript"), { target: { value: "Notes" } });
     expect(screen.getByRole("button", { name: "Summarize" })).toBeEnabled();
-    expect(screen.getByLabelText("Provider")).toHaveValue("deepseek");
   });
 
   it("handles QUOTA_EXCEEDED by updating usage to zero, showing guidance and keeping state", async () => {
@@ -639,7 +483,7 @@ describe("workspace errors, retry and quota", () => {
       me: createMe(),
       handler: (request) =>
         request.url === "/api/summaries"
-          ? errorResult("PROVIDER_KEY_MISSING", 503, { provider: "anthropic" })
+          ? errorResult("PROVIDER_KEY_MISSING", 503, { provider: "opencode" })
           : null,
     });
     await workspaceReady();
@@ -647,7 +491,7 @@ describe("workspace errors, retry and quota", () => {
     await user.click(screen.getByRole("button", { name: "Summarize" }));
     const errorAlert = await screen.findByTestId("summary-error");
     expect(errorAlert).toHaveTextContent(
-      "No API key is configured for this provider. Add your own key in Settings or choose another provider.",
+      "No OpenCode API key is configured. Add your own key in Settings.",
     );
     expect(within(errorAlert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(within(errorAlert).getByRole("link", { name: "Open Settings" })).toBeInTheDocument();
@@ -656,7 +500,7 @@ describe("workspace errors, retry and quota", () => {
   it("redirects to /login when a protected summarize call returns UNAUTHENTICATED", async () => {
     const user = userEvent.setup();
     renderApp({
-      me: withProvider(createMe(), "openai", { available: true }),
+      me: withProvider(createMe(), { available: true }),
       handler: (request) =>
         request.url === "/api/summaries" ? errorResult("UNAUTHENTICATED", 401) : null,
     });

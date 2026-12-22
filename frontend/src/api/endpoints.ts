@@ -1,7 +1,6 @@
 import type {
   LoginRequest,
   MeResponse,
-  ProviderId,
   PutProviderKeyRequest,
   RegisterRequest,
   SummarizeRequest,
@@ -32,16 +31,16 @@ export function updateProfile(body: UpdateProfileRequest): Promise<MeResponse> {
   return apiRequest<MeResponse>("/users/me", { method: "PATCH", body });
 }
 
-export function putProviderKey(provider: ProviderId, apiKey: string): Promise<MeResponse> {
+export function putProviderKey(apiKey: string): Promise<MeResponse> {
   const body: PutProviderKeyRequest = { apiKey };
-  return apiRequest<MeResponse>(`/users/me/provider-keys/${encodeURIComponent(provider)}`, {
+  return apiRequest<MeResponse>("/users/me/provider-key", {
     method: "PUT",
     body,
   });
 }
 
-export function deleteProviderKey(provider: ProviderId): Promise<MeResponse> {
-  return apiRequest<MeResponse>(`/users/me/provider-keys/${encodeURIComponent(provider)}`, {
+export function deleteProviderKey(): Promise<MeResponse> {
+  return apiRequest<MeResponse>("/users/me/provider-key", {
     method: "DELETE",
   });
 }

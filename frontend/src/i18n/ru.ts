@@ -16,19 +16,12 @@ export const ru: Translations = {
     updateFailed: "Не удалось изменить язык интерфейса.",
   },
   providers: {
-    openai: "OpenAI",
-    anthropic: "Anthropic",
-    deepseek: "DeepSeek",
-    unavailable: "недоступен",
-    unavailableOption: "{{provider}} ({{unavailable}})",
-    unavailableHint:
-      "Для этого провайдера не настроен API-ключ. Добавьте ключ в настройках или выберите другого провайдера.",
-    settingsLink: "Перейти в настройки",
+    opencode: "OpenCode",
   },
   quota: {
     remaining: "Осталось запросов: {{remaining}} из {{limit}}",
     exhaustedGuidance:
-      "Достигнут лимит запросов. Добавьте собственный API-ключ в настройках или выберите провайдера, для которого у вас есть ключ. Кэшированные результаты по-прежнему доступны.",
+      "Достигнут лимит запросов. Добавьте собственный API-ключ OpenCode в настройках. Кэшированные результаты по-прежнему доступны.",
   },
   navigation: {
     label: "Основная навигация",
@@ -87,8 +80,6 @@ export const ru: Translations = {
       tooLong: "Текст файла слишком длинный. Максимум: {{max}} символов.",
       readFailed: "Не удалось прочитать файл.",
     },
-    providerLabel: "Провайдер",
-    modelLabel: "Модель",
     outputLanguageLabel: "Язык результата",
     outputLanguageOverrideActive:
       "Переопределение активно: результат будет на языке {{language}} независимо от языка транскрипта.",
@@ -98,9 +89,6 @@ export const ru: Translations = {
       "Выбранный язык результата отличается от показанного. Нажмите «Создать конспект», чтобы получить новый результат на этом языке.",
     summarizeButton: "Создать конспект",
     summarizing: "Создаём конспект…",
-  },
-  preferences: {
-    updateFailed: "Не удалось сохранить настройки провайдера.",
   },
   result: {
     summaryHeading: "Краткое содержание встречи",
@@ -115,17 +103,15 @@ export const ru: Translations = {
   settings: {
     title: "Настройки",
     profileHeading: "Профиль",
-    defaultProviderLabel: "Провайдер по умолчанию",
-    defaultModelLabel: "Модель по умолчанию",
-    keysHeading: "API-ключи провайдеров",
+    keysHeading: "API-ключ OpenCode",
     keysNote:
-      "Собственный ключ заменяет серверный ключ для выбранного провайдера. Запросы с собственным ключом не ограничены и не учитываются в квоте. Ключи проверяются только на формат и хранятся в зашифрованном виде.",
-    modelsLabel: "Модели: {{models}}",
+      "OpenCode — единственный AI-провайдер. Собственный API-ключ OpenCode заменяет серверный ключ. Запросы с собственным ключом не ограничены и не учитываются в квоте. Ключ проверяется только на формат и хранится в зашифрованном виде.",
+    modelLabel: "Модель: {{model}}",
     keyStatusOwnMasked: "Собственный ключ: ••••{{last4}}",
     keyStatusOwnNoLast4: "Собственный ключ установлен",
     keyStatusServer: "Серверный ключ",
     keyStatusUnavailable: "Недоступен (нет ключа)",
-    apiKeyLabel: "API-ключ ({{provider}})",
+    apiKeyLabel: "API-ключ OpenCode",
     apiKeyHelper: "Введите новый ключ, чтобы добавить или заменить текущий.",
     apiKeyRequired: "Введите API-ключ.",
     apiKeyTooLong: "API-ключ должен быть не длиннее 512 символов.",
@@ -140,8 +126,6 @@ export const ru: Translations = {
       EMPTY_INPUT: "Введите текст встречи.",
       INPUT_TOO_LONG: "Текст слишком длинный. Сократите его до допустимого лимита.",
       INVALID_OUTPUT_LANGUAGE: "Выбранный язык результата не поддерживается.",
-      INVALID_PROVIDER: "Выбранный провайдер не поддерживается.",
-      INVALID_MODEL: "Выбранная модель недоступна для этого провайдера.",
       UNSUPPORTED_MEDIA_TYPE: "Формат запроса не поддерживается.",
       PAYLOAD_TOO_LARGE: "Запрос слишком большой. Сократите текст встречи.",
       UNAUTHENTICATED: "Сессия истекла. Войдите снова.",
@@ -151,7 +135,7 @@ export const ru: Translations = {
       AI_RATE_LIMITED:
         "AI-провайдер ограничивает частоту запросов. Подождите немного и попробуйте снова.",
       PROVIDER_KEY_MISSING:
-        "Для этого провайдера не настроен API-ключ. Добавьте собственный ключ в настройках или выберите другого провайдера.",
+        "Не настроен API-ключ OpenCode. Добавьте собственный ключ в настройках.",
       AI_TIMEOUT: "AI-провайдер слишком долго не отвечал. Попробуйте снова.",
       AI_PROVIDER_ERROR: "AI-провайдер вернул ошибку. Попробуйте снова.",
       AI_INVALID_RESPONSE: "AI-провайдер вернул некорректный ответ. Попробуйте снова.",

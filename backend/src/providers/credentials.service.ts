@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, eq } from "drizzle-orm";
-import { isProviderId, type ProviderId } from "@meeting-summary/shared";
+import { eq } from "drizzle-orm";
+import { AI_PROVIDER } from "@meeting-summary/shared";
 import { DB, type Database } from "../db/db.module";
 import { providerCredentials, type ProviderCredentialRow } from "../db/schema";
 import { AppError } from "../common/errors/app-error";
@@ -16,44 +16,21 @@ export class CredentialsService {
     @Inject(CryptoService) private readonly crypto: CryptoService,
   ) {}
 
-  async listByUser(userId: string): Promise<ProviderCredentialRow[]> {
-    return this.db
-      .select()
-      .from(providerCredentials)
-      .where(eq(providerCredentials.userId, userId));
-  }
-
-  async findByUserAndProvider(
-    userId: string,
-    provider: ProviderId,
-  ): Promise<ProviderCredentialRow | undefined> {
+  async findByUser(userId: string): Promise<ProviderCredentialRow | undefined> {
     const rows = await this.db
       .select()
       .from(providerCredentials)
-      .where(
-        and(
-          eq(providerCredentials.userId, userId),
-          eq(providerCredentials.provider, provider),
-        ),
-      )
+      .where(eq(providerCredentials.userId, userId))
       .limit(1);
     return rows[0];
   }
 
-  assertProvider(providerRaw: string): ProviderId {
-    if (!isProviderId(providerRaw)) {
-      throw new AppError("INVALID_PROVIDER");
-    }
-    return providerRaw;
-  }
-
   /**
-   * Saves/upserts a user key. Validation order: route provider -> apiKey body
+   * Saves/upserts the single OpenCode user key. Validation order: apiKey body
    * fields -> encryption availability. The existing credential row is never
    * decrypted here, so an unreadable old key can always be replaced.
    */
-  async saveKey(userId: string, providerRaw: string, body: unknown): Promise<ProviderId> {
-    const provider = this.assertProvider(providerRaw);
+  async saveKey(userId: string, body: unknown): Promise<void> {
     if (!isPlainObject(body)) {
       throw AppError.validation(["body"], "Request body must be a JSON object");
     }
@@ -74,7 +51,7 @@ export class CredentialsService {
       .insert(providerCredentials)
       .values({
         userId,
-        provider,
+        provider: AI_PROVIDER,
         keyCipher: encrypted.cipher,
         keyIv: encrypted.iv,
         keyTag: encrypted.tag,
@@ -92,19 +69,9 @@ export class CredentialsService {
           updatedAt: now,
         },
       });
-    return provider;
   }
 
-  async deleteKey(userId: string, providerRaw: string): Promise<ProviderId> {
-    const provider = this.assertProvider(providerRaw);
-    await this.db
-      .delete(providerCredentials)
-      .where(
-        and(
-          eq(providerCredentials.userId, userId),
-          eq(providerCredentials.provider, provider),
-        ),
-      );
-    return provider;
+  async deleteKey(userId: string): Promise<void> {
+    await this.db.delete(providerCredentials).where(eq(providerCredentials.userId, userId));
   }
 }

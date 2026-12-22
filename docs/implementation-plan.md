@@ -1,6 +1,7 @@
 # Meeting Summary — Implementation Plan
 
-Status: Ready for implementation (planning baseline)
+Status: Implemented baseline (amended: single fixed OpenCode provider)
+Revision note (2026-12-22): Provider and model selection was removed. The app uses only OpenCode's OpenAI-compatible API because the author cannot use the OpenAI/Anthropic/DeepSeek subscriptions required by the original three-provider plan; this plan now describes the single-provider implementation.
 Specification: [`spec/meeting-summary.spec.md`](../spec/meeting-summary.spec.md)
 Date: 2026-12-21
 
@@ -27,7 +28,7 @@ Build the application as thin vertical slices on production-shaped foundations, 
 | **S2** | Register/login/logout/me, session cookie, route guards, auth pages, i18n foundation | First end-to-end user flow; unblocks every protected feature. |
 | **S3** | Profile updates, provider catalog, encrypted user keys, `MeResponse`, Settings page, quota/language header controls | Establishes preferences and provider availability before summarization. |
 | **S4** | Prompt/parser/adapters, mock adapter, cache, quota, summary orchestration, `POST /api/summaries` | Core backend engine; testable without real AI keys. |
-| **S5** | Workspace UI: input, upload, counter, language/provider/model selectors, results, errors, retry, previous result | Completes the user-facing product against the tested API. |
+| **S5** | Workspace UI: input, upload, counter, output-language selector, results, errors, retry, previous result | Completes the user-facing product against the tested API. |
 | **S6** | Security/a11y/responsive audit, README, Vercel runbook, optional Playwright E2E/CI, acceptance audit | Makes the app releasable and maintainable. |
 
 **Working rules**
@@ -90,16 +91,14 @@ Build the application as thin vertical slices on production-shaped foundations, 
         users.service.ts
         me-response.service.ts       # single MeResponse builder
       providers/
-        registry.service.ts          # allowlists, defaults, availability, adapter selection
+        registry.service.ts          # fixed provider/model/base URL, availability, adapter selection
         credentials.service.ts       # user key CRUD + last4
         key-resolver.service.ts      # user -> server -> synthetic mock -> missing
         crypto.service.ts            # AES-256-GCM encrypt/decrypt
         adapter.interface.ts
         provider.errors.ts
         adapters/
-          openai.adapter.ts
-          anthropic.adapter.ts
-          deepseek.adapter.ts
+          opencode.adapter.ts
           mock.adapter.ts
       summaries/
         summaries.controller.ts
@@ -126,7 +125,7 @@ Build the application as thin vertical slices on production-shaped foundations, 
       pages/                         # Login, Register, Workspace, Settings
       components/                    # shared UI primitives and header
       features/workspace/            # form, input, upload, counters, result, hook
-      features/settings/             # preferences, provider keys
+      features/settings/             # OpenCode key management
       lib/                           # browser language, file reading, language names, formatting
   api/
     index.ts                         # Vercel serverless handler; initializes Nest once per instance
@@ -180,11 +179,9 @@ One typed config provider parses `process.env` at startup, validates it, and exp
 | `NODE_ENV` | String; production when exactly `production` | Controls cookie default and prod safeguards |
 | `SESSION_COOKIE_SECURE` | Optional boolean (`true`/`false`); default `true` in production, otherwise `false` | Invalid boolean fails startup |
 | `ENCRYPTION_KEY` | Base64 of exactly 32 bytes | Required valid in production. Outside production it may be absent; if present but invalid, fail startup. Absent in dev disables saving user keys with a clear `503 KEY_STORAGE_UNAVAILABLE`. |
-| `DEFAULT_PROVIDER` | One of `openai`, `anthropic`, `deepseek`; default `openai` | Fail if unsupported |
-| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY` | Optional strings; trim; empty means absent | Never logged |
-| `OPENAI_MODELS` | Default `gpt-4o,gpt-4o-mini` | Parse comma list: trim, drop empty, dedupe preserving order; must be non-empty |
-| `ANTHROPIC_MODELS` | Default `claude-sonnet-4-5` | Same as above |
-| `DEEPSEEK_MODELS` | Default `deepseek-chat,deepseek-reasoner` | Same as above |
+| `OPENCODE_API_KEY` | Optional string; trim; empty means absent | Server OpenCode key; never logged |
+| `OPENCODE_MODEL` | Default `kimi-k3` (placeholder example) | Fixed model sent to OpenCode; trimmed; non-empty or startup fails |
+| `OPENCODE_BASE_URL` | Default `https://opencode.ai/inference/go/openai/v1` | Fixed OpenAI-compatible base URL; must be http(s) or startup fails |
 | `DEFAULT_REQUEST_LIMIT` | Default `20`; integer ≥ 0 | Fail if not an integer in range |
 | `MAX_INPUT_CHARS` | Default `20000`; integer > 0 | Fail if not a positive integer |
 | `CACHE_TTL_HOURS` | Default `720`; positive number | Fail if not positive |
@@ -194,13 +191,13 @@ One typed config provider parses `process.env` at startup, validates it, and exp
 
 Boolean parsing accepts only `true`/`false` (case-insensitive) and fails on everything else. Integer parsing accepts base-10 digit strings only (no partial parse).
 
-The frontend has no required environment variables. Model lists, limits, and quotas reach the UI through `MeResponse`; result metadata reaches it through `SummaryResponse.meta`.
+The frontend has no required environment variables. Limits and quotas reach the UI through `MeResponse`; result metadata reaches it through `SummaryResponse.meta`.
 
 ### 3.2 Shared API types and constants
 
 `shared/src/constants.ts` defines:
 
-- `PROVIDERS = ["openai", "anthropic", "deepseek"]` and `ProviderId`.
+- `AI_PROVIDER = "opencode"` and `ProviderId = "opencode"` (single fixed provider).
 - `OUTPUT_LANGUAGES = ["auto", "en", "ru"]` and `OutputLanguage`.
 - `UI_LANGUAGES = ["en", "ru"]` and `UiLanguage`.
 - Provider display names if needed by multiple packages (UI can localize them itself).
@@ -210,7 +207,7 @@ The frontend has no required environment variables. Model lists, limits, and quo
 The server does not install a validation library or build DTO classes for its own requests. Runtime guards are hand-written at boundaries:
 
 - Body must be a JSON object where an object is expected.
-- Required strings, enums, and allowlists for auth, profile, provider keys, and summaries.
+- Required strings, enums, and the output-language allowlist for auth, profile, provider key, and summaries.
 - Input non-empty/raw length limit.
 - State-changing media type.
 - Body size limit.
@@ -233,8 +230,6 @@ Every API error response has exactly this top-level shape:
 | `EMPTY_INPUT` | 400 | Transcript empty/whitespace-only |
 | `INPUT_TOO_LONG` | 400 | Raw request text exceeds `MAX_INPUT_CHARS`; include `max` if helpful |
 | `INVALID_OUTPUT_LANGUAGE` | 400 | Value not `auto`/`en`/`ru` |
-| `INVALID_PROVIDER` | 400 | Unsupported provider in summary or provider-key route |
-| `INVALID_MODEL` | 400 | Model not in the selected/effective provider allowlist |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | Non-JSON mutation request |
 | `PAYLOAD_TOO_LARGE` | 413 | JSON body over 1 MB, including malformed/truncated oversized bodies |
 | `UNAUTHENTICATED` | 401 | Missing, invalid, expired, or revoked session |
@@ -256,7 +251,7 @@ Client-only synthetic codes (never sent by the server): `NETWORK_ERROR` for fetc
 Required details:
 
 - Quota exceeded: `{ limit, used, remaining: 0 }`.
-- Provider key missing: `{ provider }`.
+- Provider key missing: `{ provider: "opencode" }`.
 - Validation errors: the offending field name(s).
 - Do not include API keys, passwords, tokens, transcript content, or raw provider error bodies in `message` or `details`.
 
@@ -284,7 +279,7 @@ Required details:
 
 Create the four tables from spec §6 exactly in semantics; keep the spec's column names and constraints:
 
-- `users`: UUID id; unique lowercase username; bcrypt hash; `ui_language` default `en`; `preferred_provider` default `openai`; nullable `preferred_model`; `request_limit`; `requests_used` default 0; timestamps.
+- `users`: UUID id; unique lowercase username; bcrypt hash; `ui_language` default `en`; `request_limit`; `requests_used` default 0; timestamps. (Migration `0001_single_opencode_provider` drops the removed `preferred_provider` / `preferred_model` columns.)
 - `sessions`: UUID id; unique `token_hash` (SHA-256 hex); cascading user FK; `expires_at`; `created_at`; user index.
 - `provider_credentials`: UUID id; cascading user FK; `provider`; base64 ciphertext/IV/auth tag; nullable `key_last4`; timestamps; unique `(user_id, provider)`.
 - `summary_cache`: UUID id; cascading user FK; `cache_key`; `summary`; `tasks_json` jsonb; `provider`; `model`; `output_language`; `detected_language` default `und`; timestamps; unique `(user_id, cache_key)`; expiry index.
@@ -351,7 +346,7 @@ WHERE id = $1 AND requests_used > 0;
 - **Register** `POST /api/auth/register`:
   - Body guards: `username` string, trimmed, matches `^\S{3,254}$`; normalize to lowercase. `password` string with length 8–72 (characters; no complexity rules). Optional `uiLanguage` must be `en`/`ru`; when omitted store `en` (the frontend always sends its current detected/explicit choice).
   - Hash with bcrypt, cost 10 (named constant; must stay ≥ 10). Store only the hash.
-  - In one transaction create the user with `preferred_provider = DEFAULT_PROVIDER`, `preferred_model = null`, `request_limit = DEFAULT_REQUEST_LIMIT`, `requests_used = 0`, and a session.
+  - In one transaction create the user with `request_limit = DEFAULT_REQUEST_LIMIT`, `requests_used = 0`, and a session.
   - Unique violation on username (case-insensitive because stored lowercase) → `USERNAME_TAKEN`; do not reveal details.
   - Set session cookie and return `201 MeResponse`.
 - **Login** `POST /api/auth/login`:
@@ -369,34 +364,29 @@ WHERE id = $1 AND requests_used > 0;
 
 `MeResponseService` is the only place that builds `MeResponse`; register, login, `/auth/me`, profile PATCH, and provider-key PUT/DELETE all call it. It returns:
 
-- `id`, `username`, `uiLanguage`, `preferredProvider`, effective `preferredModel`, `defaultProvider`.
-- `providers` for each provider in fixed order, each with `available`, `keySource` (`"user" | "server" | null`), `userKeyLast4`, and `models`.
+- `id`, `username`, `uiLanguage`.
+- `provider` (single fixed OpenCode status) with `available`, `keySource` (`"user" | "server" | null`), `userKeyLast4`, and read-only configured `model`.
 - `usage` with `limit`, `used`, `remaining = max(limit - used, 0)`.
 - `limits` with `maxInputChars` and `outputLanguages: ["auto", "en", "ru"]`.
 
-Effective values and availability:
+Availability and fixed model:
 
-- Stored `preferred_model = null` or a value no longer in the selected provider's allowlist → return that provider's first allowed model. Do not mutate the stored value merely because it fell out of the allowlist.
-- `preferred_provider` is always one of the three providers (validated on write; default validated at startup).
+- Provider is always `opencode`; model is always the server-configured `OPENCODE_MODEL`. Neither is user-selectable.
 - Key source precedence for status: user credential exists → `"user"`; otherwise configured server key → `"server"`; otherwise mock mode → `"server"` (synthetic); otherwise `null`. `available = keySource !== null`. `userKeyLast4` comes only from the stored credential row.
-- Model lists come only from `*_MODELS`; first entry is the provider default.
 
-`PATCH /api/users/me` accepts optional `{ uiLanguage, preferredProvider, preferredModel }`:
+`PATCH /api/users/me` accepts optional `{ uiLanguage }`:
 
-- Invalid `uiLanguage` or `preferredProvider` → `400 VALIDATION_ERROR` naming the field. An unsupported `preferredModel` (including wrong type) → `400 INVALID_MODEL`.
-- `preferredProvider` supplied without `preferredModel` → save provider and reset stored `preferred_model` to `null`, even when the provider is unchanged.
-- `preferredProvider` and `preferredModel` supplied → validate model against the supplied provider, then save both.
-- Only `preferredModel` supplied → validate against the user's current provider, then save it.
-- Neither supplied → no change. Extra unknown fields are ignored. Return `200 MeResponse` built after the update.
+- Invalid `uiLanguage` → `400 VALIDATION_ERROR` naming the field. Removed/unrelated fields are ignored.
+- Return `200 MeResponse` built after the update.
 
 ### 5.3 Provider catalog, keys, and encryption
 
-- `ProviderRegistry` exposes supported providers, per-provider model allowlists/defaults, server-key presence, adapter lookup, and mock-mode state. Summaries and frontend logic never hard-code model lists.
+- `ProviderRegistryService` exposes the fixed OpenCode provider id, configured model/base URL, server-key presence, adapter selection, and mock mode. Summary business logic never imports a provider SDK.
 - `CryptoService` uses AES-256-GCM with a fresh random 12-byte IV per encryption, the configured 32-byte key, and the auth tag. Store base64 ciphertext, IV, and tag separately. Decryption failures throw an internal error without exposing key material or ciphertext.
 - If `ENCRYPTION_KEY` is absent outside production, key saving returns `KEY_STORAGE_UNAVAILABLE`; deleting a key still works. In production a missing/invalid key fails startup.
 - Provider-key endpoints:
-  - `PUT /api/users/me/provider-keys/:provider`: validate `:provider` (`INVALID_PROVIDER`); `apiKey` must be a string, trimmed, non-empty, length ≤ 512. Check only that encryption/saving is available (`KEY_STORAGE_UNAVAILABLE` if not); do **not** decrypt the existing credential on PUT. Encrypt the trimmed key, compute `keyLast4 = trimmed.length >= 8 ? trimmed.slice(-4) : null`, upsert on `(userId, provider)` (so replacing an existing undecryptable key still works), and return full updated `MeResponse`.
-  - `DELETE /api/users/me/provider-keys/:provider`: validate provider; delete the user's credential row if present; return full updated `MeResponse`.
+  - `PUT /api/users/me/provider-key`: `apiKey` must be a string, trimmed, non-empty, length ≤ 512. Check only that encryption/saving is available (`KEY_STORAGE_UNAVAILABLE` if not); do **not** decrypt the existing credential on PUT. Encrypt the trimmed key, compute `keyLast4 = trimmed.length >= 8 ? trimmed.slice(-4) : null`, upsert the user's single credential row with provider `opencode` (so replacing an existing undecryptable key still works), and return full updated `MeResponse`.
+  - `DELETE /api/users/me/provider-key`: delete the user's credential row if present; return full updated `MeResponse`.
   - Never return plaintext, ciphertext, IV, or tag. Never log the key. Format-only validation (no provider API call).
 - Key resolution used by summaries is specified in §6.6 step 3; it is separate from the availability metadata but uses the same registry/credential data.
 
@@ -404,9 +394,9 @@ Effective values and availability:
 
 `GET /api/health` is unauthenticated, does not require JSON, and returns `200 { "status": "ok" }` once the app has initialized (migrations complete). It performs no AI call.
 
-### 5.5 Users and provider-key error precedence
+### 5.5 OpenCode key error precedence
 
-Validate the route provider first, then body key fields, then storage availability. Errors follow the envelope and statuses in §3.3. No endpoint returns a partial key-status shape; PUT and DELETE always return `MeResponse`.
+Validate body key fields, then storage availability. Errors follow the envelope and statuses in §3.3. No endpoint returns a partial key-status shape; PUT and DELETE always return `MeResponse`.
 
 ---
 
@@ -414,12 +404,11 @@ Validate the route provider first, then body key fields, then storage availabili
 
 ### 6.1 Endpoint and input guards
 
-`POST /api/summaries`, authenticated, body `{ text, outputLanguage, provider, model }`:
+`POST /api/summaries`, authenticated, body `{ text, outputLanguage }`:
 
 1. `text` must be a string. Check `text.length` (UTF-16 code units) on the received raw string against `MAX_INPUT_CHARS`; over-limit → `INPUT_TOO_LONG`. Then require `text.trim().length > 0`; otherwise `EMPTY_INPUT`. Do not use trimmed length for the upper bound.
 2. `outputLanguage` must be exactly `auto`, `en`, or `ru`; otherwise `INVALID_OUTPUT_LANGUAGE`.
-3. `provider` must be a supported provider; otherwise `INVALID_PROVIDER`.
-4. `model` must be a string in that provider's allowlist; otherwise `INVALID_MODEL`.
+3. The provider is fixed (`opencode`) and the model is the server-configured `OPENCODE_MODEL`; legacy `provider`/`model` body fields are ignored.
 
 After validation, define `transcript = text.trim().replace(/\r\n?/g, "\n")` for both the prompt and cache key. The raw request string is never logged or stored.
 
@@ -451,12 +440,12 @@ interface SummaryProviderAdapter {
 ```
 
 - Adapters own all provider-specific message formats, generation parameters, SDK calls, response text extraction, and error classification. `SummariesService`, prompt, parser, cache, and quota services are provider-agnostic.
-- Generation settings: low temperature (0.1), output budget at least 4000 tokens, JSON mode where supported. OpenAI uses `response_format: { type: "json_object" }` for compatible chat models; DeepSeek uses its OpenAI-compatible JSON output mode; Anthropic uses prompt instructions plus strict parsing. Any model-capability differences (for example token-parameter names or models that do not support a sampling/JSON option) are contained in the adapter via a small explicit capability mapping; operators must choose allowlisted models compatible with the adapter, documented in README.
+- Generation settings: low temperature (0.1), output budget 4096 tokens, JSON mode via `response_format: { type: "json_object" }` on the OpenCode OpenAI-compatible Chat Completions endpoint. Request includes the configured model, `User-Agent: meeting-summary/1.0`, and a per-call `x-opencode-session` header.
 - **Exactly one provider HTTP attempt:** every official SDK client is created with automatic retries disabled (`maxRetries: 0`) and a per-call timeout/abort signal derived from `timeoutMs`. Do not wrap the call in an application retry loop or a repair call.
-- Text extraction must handle provider response shapes (Anthropic content blocks, OpenAI/DeepSeek chat message content) and return empty/missing content as empty text so parsing maps it to `AI_INVALID_RESPONSE`.
+- Text extraction reads chat completion `choices[0].message.content` and returns empty/missing content as empty text so parsing maps it to `AI_INVALID_RESPONSE`.
 - Errors map inside adapters to typed provider errors: timeout/abort → `AI_TIMEOUT`; upstream rate limit (HTTP 429) → `AI_RATE_LIMITED`; auth, other HTTP, network, malformed SDK envelope → `AI_PROVIDER_ERROR`. Raw provider messages are sanitized and not returned to clients.
-- OpenAI, Anthropic, and DeepSeek are implemented with real SDKs (`openai` for OpenAI and the OpenAI-compatible DeepSeek base URL; `@anthropic-ai/sdk` for Anthropic). Client construction is injectable/factory-based so unit tests use fake clients and never hit the network.
-- In `AI_MOCK_MODE`, the registry returns the deterministic mock adapter for every provider. The mock adapter produces valid JSON derived deterministically from the prompt/transcript, includes `detectedLanguage`, and never performs network I/O. It is not a provider in UI or constants. Startup validation rejects mock mode in production.
+- OpenCode is accessed through the official `openai` SDK configured with `OPENCODE_BASE_URL`, `maxRetries: 0`, and custom headers (`OpenCodeAdapter`). Client construction is injectable/factory-based so unit tests use fake clients and never hit the network.
+- In `AI_MOCK_MODE`, the registry returns the deterministic mock adapter instead of the OpenCode adapter. The mock adapter produces valid JSON derived deterministically from the prompt/transcript, includes `detectedLanguage`, and never performs network I/O. It is not a provider in UI or constants. Startup validation rejects mock mode in production.
 
 ### 6.4 Response parsing, validation, and normalization
 
@@ -490,7 +479,7 @@ where `transcript` is the trimmed, `\n`-normalized text from §6.1. JSON array e
 `SummariesService.summarize(user, input)` executes in this exact order:
 
 1. Run input guards (§6.1).
-2. Compute key and look up cache. **Hit:** return stored summary/tasks with `meta.cached = true`, `meta.usedOwnKey = false`, requested/effective provider/model/output language, stored `detectedLanguage`, and current usage snapshot. No key resolution, reservation, or provider call. This works even at quota 0 or with no usable provider key.
+2. Compute key and look up cache. **Hit:** return stored summary/tasks with `meta.cached = true`, `meta.usedOwnKey = false`, fixed provider `opencode`/configured model/requested output language, stored `detectedLanguage`, and current usage snapshot. No key resolution, reservation, or provider call. This works even at quota 0 or with no usable provider key.
 3. **Miss:** resolve key source:
    - A stored user credential for this provider → decrypt it. Decryption failure throws `PROVIDER_KEY_UNREADABLE`; do not fall back or reserve quota. Mark `usedOwnKey = true`.
    - Otherwise configured server key → `usedOwnKey = false`.
@@ -560,15 +549,15 @@ The response shape is exactly spec §4.5 FR-SUM-2 (plus no extra conflicting fie
 
 A `useSummarizer` hook (or equivalent reducer) owns:
 
-- Form draft: raw textarea text, output language (default `auto`), selected provider/model (initialized from `MeResponse`).
+- Form draft: raw textarea text and output language (default `auto`). There is no provider or model control.
 - `result: SummaryResponse | null`, `resultIsPrevious: boolean`, `loading: boolean`, `error: ApiError | null`.
 - Usage is synchronized to the auth context's `MeResponse` whenever a response/meta or quota-exceeded error provides updated limit/remaining; current text and results are never cleared by errors or language changes.
 
 Submit behavior (`submitCurrentForm`, shared by Summarize and Retry):
 
 1. Client guards: if loading or text is whitespace-only or raw text exceeds `limits.maxInputChars`, show/prevent appropriately and send no request. Client and server limits come from `MeResponse.limits.maxInputChars`.
-2. Capture an immutable snapshot `{ text: draft.trim(), outputLanguage, provider, model }`; the request uses the snapshot even if the user edits while loading. Trimming for the request never edits the textarea.
-3. If a previous result exists, mark it `resultIsPrevious = true` and keep it visible. Set `loading = true`, clear the prior error. Do not block editing, provider/language changes after submission, or textarea input.
+2. Capture an immutable snapshot `{ text: draft.trim(), outputLanguage }`; the request uses the snapshot even if the user edits while loading. Trimming for the request never edits the textarea.
+3. If a previous result exists, mark it `resultIsPrevious = true` and keep it visible. Set `loading = true`, clear the prior error. Do not block editing, output-language changes after submission, or textarea input.
 4. On success: replace `result`, clear the previous marker and error, update usage from `meta`, set loading false in `finally`. Keep the textarea text.
 5. On error: store the normalized error, keep any existing result marked previous, keep textarea text and form values, set loading false in `finally`. For `QUOTA_EXCEEDED`, apply `details` so usage shows 0 remaining. For `UNAUTHENTICATED`, hand off to AuthContext.
 6. Retry is rendered only for retryable UI error codes and calls `submitCurrentForm` with the **current** form values, not a cached snapshot. Error classification: retryable → `AI_TIMEOUT`, `AI_PROVIDER_ERROR`, `AI_INVALID_RESPONSE`, `AI_RATE_LIMITED`, `PROVIDER_KEY_MISSING`, `PROVIDER_KEY_UNREADABLE`, `INTERNAL_ERROR`, `NETWORK_ERROR`, `UNKNOWN_ERROR`; guidance without Retry → `QUOTA_EXCEEDED` (Settings link; submit stays enabled); edit-required → client/server validation/input codes and `PAYLOAD_TOO_LARGE`; auth → redirect. Summarize remains available whenever not loading and client input is valid, regardless of prior errors or quota 0.
@@ -587,12 +576,12 @@ A request in progress shows a spinner in the disabled Summarize button and a vis
   Errors are localized and do not alter existing text. Reading is entirely client-side.
 - Textarea content persists across validation/API errors, retries, loading edits, and UI language switches until the user edits it or a successful upload replaces it. Success also keeps the text. No automatic clearing.
 
-### 7.7 Output language, provider, and model controls
+### 7.7 Output language control and quota guidance
 
 - Output-language `<select>` has exactly three values in this order: `auto`, `en`, `ru`. Labels are localized: Auto / English (en) / Russian (ru) (and Russian equivalents). Default is `auto`. When `en` or `ru` is selected, show localized text that an override is active and output will be in that language regardless of transcript language. A helper states that changing the language does not re-run automatically and the next summary uses the new selection; emphasize it when a result exists and differs from `result.meta.outputLanguage`. Changing it never auto-submits.
-- Provider `<select>` lists the three providers from `MeResponse.providers` in shared order. Model `<select>` shows only `providers[selectedProvider].models`; the selected model is always a valid entry. Changing provider sets model to that provider's first model and sends `PATCH /api/users/me { preferredProvider }` (no model) so the stored model preference resets to unset/default. Changing model sends `{ preferredModel }`. Disable both while a preference PATCH is pending; reconcile from the returned `MeResponse`; on failure revert the controls and show a localized error. The same reusable preference hook is used on Workspace and Settings, and updates AuthContext's `Me` so both pages stay consistent.
-- A provider with `available === false` is visibly marked unavailable with a localized hint and link to `/settings`; it remains selectable and Summarize is not blocked. A cache hit may still render; otherwise the server's `PROVIDER_KEY_MISSING` error is shown with guidance/Retry.
-- Quota: header/workspace/settings always shows localized "Requests left: remaining of limit" (or equivalent). At `remaining = 0` and when the selected provider has `keySource !== "user"`, show a persistent guidance alert explaining the limit and linking to Settings to add an own key or switch provider. Do not disable Summarize. With an own key for the selected provider, do not show the blocked-quota guidance; own-key usage is unlimited and uncounted. `QUOTA_EXCEEDED` updates usage to 0 and shows the localized error/guidance without clearing text/results.
+- There are no provider or model controls in the workspace or Settings. The server always uses `opencode` and the configured `OPENCODE_MODEL`.
+- If OpenCode has no usable key, uncached summary requests show the localized `PROVIDER_KEY_MISSING` error with Settings guidance and Retry; cached results still render. Summarize is never blocked by key availability.
+- Quota: header/workspace/settings always shows localized "Requests left: remaining of limit" (or equivalent). At `remaining = 0` and when OpenCode has `keySource !== "user"`, show a persistent guidance alert explaining the limit and linking to Settings to add an own OpenCode key. Do not disable Summarize. With an own key, do not show the blocked-quota guidance; own-key usage is unlimited and uncounted. `QUOTA_EXCEEDED` updates usage to 0 and shows the localized error/guidance without clearing text/results.
 
 ### 7.8 Result presentation
 
@@ -605,8 +594,8 @@ A request in progress shows a spinner in the disabled Summarize button and a vis
 
 - App header on `/` and `/settings`: app name, username, quota display, UI language switch, Settings link, Logout button. Workspace link on Settings. While `POST /api/auth/logout` is pending, disable the Logout button. Only a successful `204` clears local auth, switches to the logged-out language state, and navigates to `/login`. If logout fails (network/server error), keep the authenticated user on the current page, show a localized `role="alert"` error, and let the user retry; always reset the pending state in `finally`. Never clear local auth before the server confirms revocation, because the `HttpOnly` session cookie would remain valid.
 - Settings page sections:
-  1. **Profile:** username, UI language selector (same persisted switch behavior), default provider and model controls (same reusable preference hook). Provider change without explicit model resets to its default and shows the effective model from `MeResponse`.
-  2. **Provider API keys:** one card/section per provider showing models and status: own key with masked `••••last4` (or "own key set" when last4 is null), server key, or unavailable. Add/replace uses a password-type input, trims/validates non-empty ≤ 512, calls `PUT`, never displays the key again, clears the input on success, and updates all statuses from the returned `MeResponse`. Delete calls `DELETE` and updates from the returned `MeResponse`; a simple accessible confirmation is acceptable. Buttons disable while pending; errors localize by code; status is conveyed by text, not color alone. Show a localized note that an own key overrides the server key and makes requests uncounted/unlimited; keys are format-validated only.
+  1. **Profile:** username and UI language selector (same persisted switch behavior). No provider/model controls.
+  2. **OpenCode API key:** one card showing the read-only configured model and status: own key with masked `••••last4` (or "own key set" when last4 is null), server key, or unavailable. Add/replace uses a password-type input, trims/validates non-empty ≤ 512, calls `PUT /api/users/me/provider-key`, never displays the key again, clears the input on success, and updates status from the returned `MeResponse`. Delete calls `DELETE /api/users/me/provider-key` and updates from the returned `MeResponse`. Buttons disable while pending; errors localize by code; status is conveyed by text, not color alone. Show a localized note that an own OpenCode key overrides the server key and makes requests uncounted/unlimited; keys are format-validated only.
 - Quota display and guidance on Settings follow §7.7. All sections work at 360 px and with keyboard-only navigation.
 
 ---
@@ -636,18 +625,18 @@ Integration database:
 
 | Area | Must-have tests |
 |---|---|
-| Config/startup | Defaults, env parsing, invalid values fail, prod requires valid encryption key, mock+production rejected, model/dedupe allowlists, required URL. |
+| Config/startup | Defaults, env parsing, invalid values fail, prod requires valid encryption key, mock+production rejected, `OPENCODE_MODEL`/`OPENCODE_BASE_URL` validation, required URL. |
 | Migration runner | Fresh DB applies all migrations; second start is no-op; pending migration applies; two concurrent runners serialize under advisory lock; sanitized failure. |
 | Error/HTTP plumbing | Envelope for all codes, 413 over 1 MB, malformed JSON 400, non-JSON POST/PUT/PATCH/DELETE 415, JSON mutation without Origin succeeds, 404 envelope. |
 | Auth | Register/login/logout/me, bcrypt hash not returned, username regex/normalization/case-insensitive uniqueness/login (including email-shaped), duplicate conflict, invalid password lengths, generic login errors, cookie flags/max-age, session stored hashed, expiry rejection/lazy delete, logout revocation, unauthorized protected calls 401, expired/missing cookies. |
-| Profile / MeResponse | Partial updates, invalid enums `VALIDATION_ERROR`, provider without model resets stored model to null, supplied model validated against effective/new provider, effective-model fallback for removed allowlist entry, usage/limits/providers metadata, key endpoints limited to keySource/available/last4. |
+| Profile / MeResponse | Partial updates, invalid `uiLanguage` → `VALIDATION_ERROR`, removed provider/model preference fields ignored, fixed `provider.model`/availability/usage/limits metadata, singular OpenCode key endpoint limited to keySource/available/last4. |
 | Crypto/keys | AES-GCM round trip/random IV, malformed ciphertext/IV/tag failure handled, last4 rules (<8 → null), keys absent from responses/logs, dev missing-key refusal, PUT replaces an undecryptable existing key without decrypting the old row, delete fallback to server. |
 | Prompt/parser | Auto/en/ru instruction text, version, delimiters + injected closing tag neutralized, grounding/schema rules; fenced/prose JSON, invalid JSON, missing tasks, wrong types, unknown keys, empty owner/deadline, owner/deadline missing, 50-task cap, detectedLanguage normalization/`und`. |
 | Adapters/registry | Adapter interface, response text extraction, option mapping, timeout/rate-limit/general error mapping, `maxRetries: 0`, exact one call per summary; key resolution user → server → mock synthetic → missing; mock availability/quota; own key bypass; `usedOwnKey`; no real HTTP. |
 | Cache | Key stability and sensitivity to every field (user, normalized text incl. CRLF, requested language, provider, model, prompt version); TTL expiry and lazy conditional delete; insert-or-ignore conflict retains first entry without error; cached hit avoids provider/quota and works at quota 0/missing key/own key; hit returns stored detectedLanguage and `usedOwnKey:false`; cached result survives app restart. |
 | Quota | Reserve/refund atomicity; parallel server-key requests never exceed limit; exact usage; failures refund; own key/cache no decrement; quota-exceeded details and zero limit; 429 makes no provider call; concurrent cache hit while quota 0. |
 | Summaries orchestration/HTTP | Base transcript fixture summary mentions Friday release, Anya/Boris tasks with null deadlines; no-tasks fixture; own key/server key/mock flows; malformed output → 502, refunded, not cached, exactly one adapter invocation; provider error/timeout/rate limit mapped and refunded; retry after failure succeeds; cache hit while unavailable; concurrent identical misses both succeed with one cache row and first write retained; uniqueRequest logs do not contain transcript/keys. |
-| Frontend unit/components | Empty/whitespace no request; counter/near-limit/over-limit states; upload valid `.txt`/`.md`, uppercase/BOM, wrong extension/oversize/NUL/binary-too-long/invalid UTF-8 preserve text; output options exactly Auto/English/Russian, default auto, override sent; provider/model options/default/persistence/unavailable hint; loading status + disabled button + no double submit; result summary/tasks conditional owner/deadline/empty tasks/cached badge/previous marker/detected language; error localization + Retry with current form values + preserved text + previous result; quota update/zero guidance/cache hit/429; language switch immediate + PATCH + rollback + `<html lang>`; browser detection order/fallback; explicit pre-auth choice used at registration; auth forms/validation/redirects; successful logout clears local auth and navigates, failed logout keeps auth/current page and shows a localized alert; settings key add/replace/delete/status, profile preferences. |
+| Frontend unit/components | Empty/whitespace no request; counter/near-limit/over-limit states; upload valid `.txt`/`.md`, uppercase/BOM, wrong extension/oversize/NUL/binary-too-long/invalid UTF-8 preserve text; output options exactly Auto/English/Russian, default auto, override sent; no provider/model selectors; loading status + disabled button + no double submit; result summary/tasks conditional owner/deadline/empty tasks/cached badge/previous marker/detected language; error localization + Retry with current form values + preserved text + previous result; quota update/zero guidance/cache hit/429; language switch immediate + PATCH + rollback + `<html lang>`; browser detection order/fallback; explicit pre-auth choice used at registration; auth forms/validation/redirects; successful logout clears local auth and navigates, failed logout keeps auth/current page and shows a localized alert; settings OpenCode key add/replace/delete/status. |
 | Security/privacy audit | No `dangerouslySetInnerHTML`; no secrets/transcript/password/token logging; sanitized provider errors; encrypted-at-rest keys; cookie flags; no raw provider text in API errors; no transcript in DB. |
 | E2E (optional SHOULD) | Playwright happy path register → summarize with mock → result → cache hit → quota decrement → logout; auth redirect; error/retry. Add only after S5 is stable and run against local Docker DB with mock mode. |
 
@@ -699,13 +688,13 @@ Each task is complete only with its tests and a passing verification of the slic
 
 ### S3 — Profile, providers, user keys, Settings
 
-- [x] **S3.1** Implement provider registry/catalog from config (models, defaults, key presence, mock synthetic availability, adapter lookup placeholder until S4) and shared provider status helpers. — Evidence: ProviderRegistryService catalog/models/defaults/server-key/mock/adapter selection + provider-registry.spec.ts.
+- [x] **S3.1** Implement single-provider registry from config (fixed `opencode` id, configured model/base URL, key presence, mock synthetic availability, adapter lookup) and shared provider status helpers. Amendment evidence: ProviderRegistryService now exposes only the fixed OpenCode provider/model/base URL + provider-registry.spec.ts.
 - [x] **S3.2** Implement AES-256-GCM crypto service (dev-disabled behavior, production requirement, decryption failure) and credential storage/service. Add unit tests for crypto and last4 rules. — Evidence: CryptoService AES-256-GCM + CredentialsService + crypto.spec.ts + profile-keys/summaries integration.
-- [x] **S3.3** Implement `MeResponseService` and wire register/login/me to it. Implement `PATCH /api/users/me` semantics and tests (provider change reset, model validation/fallback, invalid enums, usage/limits). — Evidence: MeResponseService single builder + UsersService PATCH semantics + profile-keys integration tests (provider reset, effective fallback, enums/model errors).
-- [x] **S3.4** Implement `PUT`/`DELETE /api/users/me/provider-keys/:provider` returning full `MeResponse`; validate provider/key/storage (PUT checks encryption availability only and does not decrypt the existing row); tests for metadata-only responses, upsert/delete including replacing an undecryptable key, fallback to server key, plaintext never returned. — Evidence: PUT/DELETE provider-key endpoints returning full MeResponse, validation precedence, upsert/unreadable replacement, masked metadata; profile-keys.spec.ts.
-- [x] **S3.5** Frontend: reusable provider-preferences hook and controls, Settings page (profile, language, provider/model, per-provider key cards with add/replace/delete/masked status), header with quota/language switch/Settings/Logout on workspace and settings. — Evidence: reusable useProviderPreferences/ProviderModelControls, Settings page profile/language/provider-model/key cards, Header quota/settings/logout.
+- [x] **S3.3** Implement `MeResponseService` and wire register/login/me to it. Implement `PATCH /api/users/me` semantics and tests (invalid uiLanguage, usage/limits, fixed provider status/model). Amendment evidence: MeResponseService/UsersService + profile-keys integration tests (removed preferences ignored, fixed model, uiLanguage validation).
+- [x] **S3.4** Implement `PUT`/`DELETE /api/users/me/provider-key` returning full `MeResponse`; validate key/storage (PUT checks encryption availability only and does not decrypt the existing row); tests for metadata-only responses, upsert/delete including replacing an undecryptable key, fallback to server key, plaintext never returned. Amendment evidence: singular provider-key endpoints + profile-keys.spec.ts.
+- [x] **S3.5** Frontend: Settings page (profile, language, single OpenCode key card with add/replace/delete/masked status and read-only model), header with quota/language switch/Settings/Logout on workspace and settings. Amendment evidence: provider/model preference controls removed; SettingsPage/ProviderKeyCard single OpenCode key update.
 - [x] **S3.6** Implement logged-in language switch via `PATCH` (optimistic apply, pending disable, merge response, revert on failure) and settings/header quota displays. Extend both dictionaries fully. — Evidence: AuthContext optimistic language PATCH with disable/revert/alert, Header/Settings quota displays, complete en/ru dictionaries; languageSwitch.test + settings.test.
-- [x] **S3.7** Frontend tests for Settings/profile/key flows, quota display, language PATCH/revert, `<html lang>`, provider/model switching and persistence. — Evidence: settings.test.tsx + languageSwitch.test.tsx + workspace provider/model persistence and pending-PATCH submit tests.
+- [x] **S3.7** Frontend tests for Settings/profile/key flows, quota display, language PATCH/revert, `<html lang>`, and absence of provider/model selection. Amendment evidence: settings.test.tsx + languageSwitch.test.tsx + workspace.test.tsx updated.
 
 **Slice DoD:** Settings works against local backend; keys are encrypted in DB and shown only masked; `MeResponse` metadata is complete; preference/language changes persist across reload; tests pass.
 
@@ -715,8 +704,8 @@ Each task is complete only with its tests and a passing verification of the slic
 
 - [x] **S4.1** Implement `prompt.ts` with exact v1 prompt, language instruction map, transcript boundary neutralization, and tests per §8.2. — Evidence: prompt.ts exact v1 system prompt/language instructions + transcript neutralization; prompt-parser-language.spec.ts + summaries.spec prompt assertions.
 - [x] **S4.2** Implement `parser.ts` and `language.ts`: tolerant single-object extraction, Zod schema, normalization/truncation, detectedLanguage fallback, invalid-output error. Add exhaustive parser tests. — Evidence: parser.ts tolerant single-object extractor/Zod/normalization/array-wrapper rejection + language.ts normalization; exhaustive prompt-parser-language.spec.ts.
-- [x] **S4.3** Implement adapter interface, provider error types, timeout/error mapping helpers, and fake-client-testable OpenAI/Anthropic/DeepSeek adapters with SDK retries disabled. Unit test option mapping, text extraction, timeout/rate-limit/general errors, no retries. — Evidence: adapter interface/errors/runProviderCall timeout + OpenAI/DeepSeek/Anthropic adapters with maxRetries:0 and injectable factories; adapter/provider-error specs.
-- [x] **S4.4** Implement the deterministic mock adapter and registry mode switch (mock all providers; production guard already in config). Test determinism, valid output, no network, and synthetic availability behavior. — Evidence: deterministic MockProviderAdapter + registry mock switch + config prod guard; mock-adapter.spec + provider-registry.spec + summaries mock-mode integration.
+- [x] **S4.3** Implement adapter interface, provider error types, timeout/error mapping helpers, and fake-client-testable OpenCode OpenAI-compatible adapter with SDK retries disabled and required OpenCode headers. Unit test option mapping, text extraction, timeout/rate-limit/general errors, no retries. Amendment evidence: OpenCodeAdapter + opencode.adapter.spec.ts + provider-error specs.
+- [x] **S4.4** Implement the deterministic mock adapter and registry mode switch (mock OpenCode calls; production guard already in config). Test determinism, valid output, no network, and synthetic availability behavior. Amendment evidence: deterministic MockProviderAdapter + registry mock switch + config prod guard; mock-adapter.spec + provider-registry.spec + summaries mock-mode integration.
 
 #### S4B — Cache, quota, orchestration, HTTP
 
@@ -732,10 +721,10 @@ Each task is complete only with its tests and a passing verification of the slic
 
 - [x] **S5.1** Extend API wrappers for summaries, error normalization, and usage synchronization. Build `useSummarizer` with snapshot submission, loading/previous/error state machine, Retry rules, quota updates, and client guards. — Evidence: endpoints/client error normalization, AuthContext usage sync, useSummarizer snapshot/loading/previous/retry/quota state machine; client.test + workspace.test.
 - [x] **S5.2** Build input card: textarea, raw-length counter/near-limit/over-limit states, localized empty/limit messages, disabled submit conditions, and client-side `.txt`/`.md` file reader with all error/preservation rules. — Evidence: TranscriptInput textarea/raw counter/near+over+empty states + client-side .txt/.md reader; workspace.test + readTranscriptFile.test.
-- [x] **S5.3** Wire output-language select (exact options/default/override/hints, no auto-submit) and provider/model selects (shared hook, unavailable hints/links, persistence, PATCH failure handling). Integrate quota-zero guidance and Settings navigation. — Evidence: output-language select exact options/override/hints/mismatch, provider/model controls shared hook/PATCH/unavailable hint, quota guidance; workspace/settings tests.
+- [x] **S5.3** Wire output-language select (exact options/default/override/hints, no auto-submit), remove provider/model selectors, and integrate quota-zero guidance and Settings navigation. Amendment evidence: output-language select exact options/override/hints/mismatch, no provider/model controls, quota guidance; workspace/settings tests.
 - [x] **S5.4** Build result panel: loading status, summary plain-text section, tasks list with conditional owner/deadline, explicit empty tasks message, detected language, cached/previous markers, localized error alert with Retry, and previous-result-preservation behavior. — Evidence: ResultPanel summary/tasks conditional owner/deadline/empty/cached/previous/detected language + SummaryErrorAlert retryable/Settings guidance; workspace tests.
 - [x] **S5.5** Finish Workspace layout/header responsiveness and accessibility (labels, describedby/invalid, live regions, keyboard order, focus rings, contrast, non-color status cues) for 360 px → desktop. — Evidence: responsive Tailwind layout/header/labels/describedby/live/status text focus styles; browser walkthrough + component tests. — Note: physical 360 px viewport and keyboard-only visual confirmation are tracked as partial under S6.2/IMPLEMENTATION_DOUBTS.md.
-- [x] **S5.6** Add complete frontend component tests per §8.2/TEST-3 (input/upload, selects, loading, results, errors/retry/previous, quota, unavailable provider/cache, language, settings) and keep both locale dictionaries complete. — Evidence: complete frontend test suites (9 files, 82 tests) incl dictionaries key parity/error localization, scoped concurrent MeResponse merge, stale quota/401 regressions, aria-describedby error associations, pending-preference submit regression, and 401 language PATCH test.
+- [x] **S5.6** Add complete frontend component tests per §8.2/TEST-3 (input/upload, output language, loading, results, errors/retry/previous, quota, unavailable key/cache, language, settings) and keep both locale dictionaries complete. Amendment evidence: complete frontend test suites (9 files, 78 tests) incl dictionaries key parity/error localization, scoped concurrent MeResponse merge, stale quota/401 regressions, and aria-describedby error associations.
 
 **Slice DoD:** a user can complete the full summarize flow in mock mode; all TEST-3 scenarios pass; errors never leave loading stuck, clear the textarea, or hide an existing result without the previous marker; UI is usable at 360 px and by keyboard.
 
@@ -746,7 +735,7 @@ Each task is complete only with its tests and a passing verification of the slic
 - [x] **S6.3** Write final root `README.md` covering every DOC-2 item: overview/features, architecture/request flow, prerequisites, full environment table + `.env.example` + key generation, local setup/run/mock/test instructions, detailed single-project Vercel runbook (Neon pooled/direct URLs, envs, build/output/function/maxDuration/includeFiles, rewrites, automatic migrations/DDL/cold-start caveat, smoke-test checklist), technical decisions, prompt design/versioning/investigation conclusions, limitations, prioritized next steps, testing structure, links to `spec/`. Ensure `.env.example` matches all backend variables and test-only notes. — Evidence: final README.md covers DOC-2 §12 overview/architecture/env table/local setup/single-project Vercel runbook/decisions/prompt design/limitations/next steps/testing/links and .env.example matches config; implementation details cross-checked against source/scripts.
 - [x] **S6.4** Add optional Playwright happy-path/redirect/error-retry E2E and optional CI workflow if time permits; keep them non-blocking for core acceptance if omitted, and document how to run them. Run tests with no real keys/network (except local Postgres). — Evidence: optional Playwright E2E/CI intentionally omitted (non-blocking SHOULD) and documented in README §11.7/§10.
 - [ ] **S6.5** Execute a fresh-clone dry run of the README, deploy a fresh Vercel preview/production following only the README, and run all 22 acceptance checks in spec §13 (link each to test output/manual evidence in the final verification note). — Note: Blocked/not fully executed: local install, docker compose DB, automatic migrations, dev servers, browser smoke flow, typecheck/build/tests and acceptance checks represented by automated tests were verified locally; a fresh-clone dry run plus fresh Vercel preview/production deployment (and deployment-only acceptance items 22) require external Vercel credentials/Neon Postgres and were not performed (see IMPLEMENTATION_DOUBTS.md).
-- [x] **S6.6** Final audit: no spec contradictions, all checkboxes evidenced, AGENTS commands still accurate, spec files untouched, no secrets committed, git diff reviewed. — Evidence: final audit: spec files untouched, no secrets committed, AGENTS commands accurate, tests/typecheck/build/build:vercel pass, checkboxes/evidence updated, doubts file written.
+- [x] **S6.6** Final audit: no spec contradictions, all checkboxes evidenced, AGENTS commands still accurate, no secrets committed, git diff reviewed. — Evidence: final audit: tests/typecheck/build/build:vercel pass, checkboxes/evidence updated, doubts file written. Spec was later amended by the owner (single fixed OpenCode provider/model) with this plan and docs updated to match.
 
 **Slice DoD:** acceptance criteria 1–22 have recorded evidence; README is self-sufficient; deployment preview/production behavior matches the documented runbook; all tests pass offline with mocked AI.
 
@@ -764,7 +753,7 @@ Each task is complete only with its tests and a passing verification of the slic
 | 6 Counter, over-limit disable/message, server 400 | S4, S5 | Input/counter tests + summary validation tests |
 | 7 Upload rules and text preservation | S5 | File reader unit + TranscriptInput component tests |
 | 8 Output language options/results/detected language | S4, S5 | Language/prompt/parser tests, result component tests, mock manual check |
-| 9 Providers/models/defaults/persistence/unavailable/cache/INVALID_MODEL | S3, S4, S5 | Registry/profile/preference tests, summary integration, selector tests |
+| 9 Fixed OpenCode provider/model, no selectors, key missing/cache behavior | S3, S4, S5 | Registry/profile tests, summary integration, workspace/settings tests |
 | 10 Own key encryption/status/quota/PUT-DELETE/full MeResponse | S3, S4 | Crypto/key endpoint/service integration + Settings tests |
 | 11 Loading, disabled submit, no double submit | S5 | Workspace loading tests |
 | 12 Grounded summary example, no invented deadlines | S4, S5 | Base fixture parser/service/integration + result rendering tests |
@@ -790,7 +779,7 @@ Each task is complete only with its tests and a passing verification of the slic
 | Vercel does not bundle workspace packages, Nest, or migration SQL as expected; migrations folder missing at runtime | S0/S1 preview spike; committed `includeFiles`; robust folder resolver; verify `/api/health` only after migration; document failure signature. |
 | SDKs silently retry provider calls | Explicit `maxRetries: 0` in every client, abort timeout, stub adapter call-count tests asserting exactly one invocation. |
 | Concurrent quota/cache races | Atomic SQL reserve/refund, conditional expired delete, insert-or-ignore, real Postgres concurrency integration tests. |
-| Model allowlist includes a model incompatible with low temperature/JSON mode | Adapter capability mapping for known families; docs require operators to choose compatible models; adapter option tests; errors remain sanitized. |
+| Configured `OPENCODE_MODEL` is incompatible with the OpenAI-compatible options | Operator selects a compatible model for the OpenCode endpoint; adapter request options tested; provider errors remain sanitized. |
 | AI returns prose/fences/malformed JSON or missing fields | Tolerant single-object extractor + Zod normalization; invalid output is a clean `AI_INVALID_RESPONSE`, no retry, no cache, refund; manual Retry UX tested. |
 | Password/secret/transcript leakage | Central logger helpers with allowlisted fields, no request-body logging, sanitized provider errors, static audit, security tests. |
 | Dev/prod encryption-key mismatch or decryption corruption | Config validation; explicit `KEY_STORAGE_UNAVAILABLE` / `PROVIDER_KEY_UNREADABLE`; no silent fallback; tests. |
@@ -803,7 +792,7 @@ Each task is complete only with its tests and a passing verification of the slic
 
 These are compatible choices where the spec leaves room. If a decision changes, update this plan; do not edit `spec/`—report any needed spec change to the user/spec owner:
 
-1. Official OpenAI-compatible SDK path for OpenAI and DeepSeek, official Anthropic SDK; both with retries disabled and injectable client factories. DeepSeek uses the OpenAI-compatible base URL.
+1. Single OpenCode provider via the official `openai` SDK pointed at the configured OpenCode OpenAI-compatible base URL (`OPENCODE_BASE_URL`, Go endpoint by default), with retries disabled, injectable client factory, and required OpenCode headers. OpenCode is used because the author cannot use other provider subscriptions.
 2. `react-i18next` with local resources/custom detection, React Router, native controlled forms; no i18next browser-detector plugin.
 3. Parser tolerance: scan balanced JSON objects (including inside fences/prose) and accept the first object that parses and passes the schema; no array wrapper or multiple-object merging.
 4. Transcript boundary neutralization by escaping case-insensitive `</transcript` to `&lt;/transcript` before wrapping.

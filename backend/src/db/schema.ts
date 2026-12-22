@@ -15,8 +15,6 @@ export const users = pgTable("users", {
   username: text("username").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   uiLanguage: text("ui_language").notNull().default("en"),
-  preferredProvider: text("preferred_provider").notNull().default("openai"),
-  preferredModel: text("preferred_model"),
   requestLimit: integer("request_limit").notNull().default(20),
   requestsUsed: integer("requests_used").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

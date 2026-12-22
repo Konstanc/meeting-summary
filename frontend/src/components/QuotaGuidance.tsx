@@ -1,16 +1,14 @@
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import type { ProviderId } from "@meeting-summary/shared";
 import { useAuth } from "../auth/AuthContext";
 
-export function QuotaGuidance({ provider }: { provider: ProviderId }) {
+export function QuotaGuidance() {
   const { t } = useTranslation();
   const { me } = useAuth();
 
   if (!me) return null;
-  const providerStatus = me.providers[provider];
   const exhausted = me.usage.remaining <= 0;
-  const usingOwnKey = providerStatus?.keySource === "user";
+  const usingOwnKey = me.provider.keySource === "user";
   if (!exhausted || usingOwnKey) return null;
 
   return (

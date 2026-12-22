@@ -9,6 +9,7 @@ jest.mock("../../src/summaries/prompt", () => ({ PROMPT_VERSION: "v-test" }));
 import { CacheService } from "../../src/summaries/cache.service";
 import type { AppConfig } from "../../src/common/config/config";
 import type { Database } from "../../src/db/db.module";
+import type { ProviderId } from "@meeting-summary/shared";
 
 function makeService(): CacheService {
   const config = { cacheTtlHours: 720 } as unknown as AppConfig;
@@ -20,8 +21,8 @@ describe("CacheService.buildKey", () => {
     "user-1",
     "line1\nline2",
     "auto",
-    "openai",
-    "gpt-4o",
+    "opencode",
+    "kimi-k3",
   ] as const;
 
   it("computes SHA-256 hex of canonical JSON array including prompt version", () => {
@@ -30,7 +31,7 @@ describe("CacheService.buildKey", () => {
     expect(key).toMatch(/^[a-f0-9]{64}$/);
     const expected = createHash("sha256")
       .update(
-        JSON.stringify(["user-1", "line1\nline2", "auto", "openai", "gpt-4o", "v-test"]),
+        JSON.stringify(["user-1", "line1\nline2", "auto", "opencode", "kimi-k3", "v-test"]),
         "utf8",
       )
       .digest("hex");
@@ -46,12 +47,18 @@ describe("CacheService.buildKey", () => {
     const service = makeService();
     const base = service.buildKey(...baseArgs);
     const variants = [
-      service.buildKey("user-2", "line1\nline2", "auto", "openai", "gpt-4o"),
-      service.buildKey("user-1", "line1\nline2 ", "auto", "openai", "gpt-4o"),
-      service.buildKey("user-1", "line1\nline2", "en", "openai", "gpt-4o"),
-      service.buildKey("user-1", "line1\nline2", "auto", "anthropic", "gpt-4o"),
-      service.buildKey("user-1", "line1\nline2", "auto", "openai", "gpt-4o-mini"),
-      service.buildKey("user-1", "line1\nline2", "auto", "openai", "gpt-4o"),
+      service.buildKey("user-2", "line1\nline2", "auto", "opencode", "kimi-k3"),
+      service.buildKey("user-1", "line1\nline2 ", "auto", "opencode", "kimi-k3"),
+      service.buildKey("user-1", "line1\nline2", "en", "opencode", "kimi-k3"),
+      service.buildKey(
+        "user-1",
+        "line1\nline2",
+        "auto",
+        "other-provider" as ProviderId,
+        "kimi-k3",
+      ),
+      service.buildKey("user-1", "line1\nline2", "auto", "opencode", "kimi-k3-fast"),
+      service.buildKey("user-1", "line1\nline2", "auto", "opencode", "kimi-k3"),
     ];
     // First five differ; last repeats base for contrast.
     for (let i = 0; i < 5; i += 1) {
@@ -63,8 +70,8 @@ describe("CacheService.buildKey", () => {
 
   it("joins fields unambiguously so concatenation collisions cannot occur", () => {
     const service = makeService();
-    const a = service.buildKey("u", "ab", "en", "openai", "gpt-4o");
-    const b = service.buildKey("ua", "b", "en", "openai", "gpt-4o");
+    const a = service.buildKey("u", "ab", "en", "opencode", "kimi-k3");
+    const b = service.buildKey("ua", "b", "en", "opencode", "kimi-k3");
     expect(a).not.toBe(b);
   });
 });
@@ -153,8 +160,8 @@ describe("CacheService clock-driven lookup and store", () => {
       cacheKey: "k",
       summary: "sum",
       tasks: [{ title: "T", owner: null, deadline: null }],
-      provider: "openai",
-      model: "gpt-4o",
+      provider: "opencode",
+      model: "kimi-k3",
       outputLanguage: "auto",
       detectedLanguage: "en",
     });

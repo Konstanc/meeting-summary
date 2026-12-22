@@ -1,4 +1,3 @@
-import type { ProviderId } from "@meeting-summary/shared";
 import type { AppConfig } from "../../src/common/config/config";
 import { AppError } from "../../src/common/errors/app-error";
 import type { UserRow } from "../../src/db/schema";
@@ -21,7 +20,7 @@ import { buildSystemPrompt, buildUserPrompt } from "../../src/summaries/prompt";
 import type { QuotaService, UsageSnapshot } from "../../src/summaries/quota.service";
 import { SUMMARY_MAX_TOKENS, SummariesService } from "../../src/summaries/summaries.service";
 import type { SummaryCacheRow } from "../../src/db/schema";
-import { makeConfig, makeUser, TEST_PROVIDER_MODELS } from "./test-fixtures";
+import { makeConfig, makeUser, TEST_OPENCODE_MODEL } from "./test-fixtures";
 
 const SERVER_KEY = "sk-server-super-secret-key";
 const OWN_KEY = "sk-user-own-super-secret-key";
@@ -45,7 +44,7 @@ const VALID_PROVIDER_TEXT = JSON.stringify({
 interface Harness {
   config: AppConfig;
   adapter: { generateSummary: jest.Mock };
-  registry: { isSupportedModel: jest.Mock; getAdapter: jest.Mock };
+  registry: { getProviderId: jest.Mock; getModel: jest.Mock; getAdapter: jest.Mock };
   cache: { buildKey: jest.Mock; lookup: jest.Mock; store: jest.Mock };
   quota: { reserve: jest.Mock; refund: jest.Mock; getUsage: jest.Mock };
   keyResolver: { resolve: jest.Mock };
@@ -62,11 +61,9 @@ function createHarness(configOverrides: Partial<AppConfig> = {}): Harness {
     ),
   };
   const registry = {
-    isSupportedModel: jest.fn(
-      (provider: ProviderId, model: unknown): boolean =>
-        typeof model === "string" && TEST_PROVIDER_MODELS[provider].includes(model),
-    ),
-    getAdapter: jest.fn((_provider: ProviderId) => adapter),
+    getProviderId: jest.fn(() => "opencode"),
+    getModel: jest.fn(() => TEST_OPENCODE_MODEL),
+    getAdapter: jest.fn(() => adapter),
   };
   const cache = {
     buildKey: jest.fn(
@@ -99,8 +96,7 @@ function createHarness(configOverrides: Partial<AppConfig> = {}): Harness {
   };
   const keyResolver = {
     resolve: jest.fn(
-      async (_userId: string, _provider: ProviderId): Promise<ResolvedProviderKey> =>
-        SERVER_RESOLVED,
+      async (_userId: string): Promise<ResolvedProviderKey> => SERVER_RESOLVED,
     ),
   };
   const service = new SummariesService(
@@ -117,8 +113,6 @@ function makeBody(overrides: Record<string, unknown> = {}): Record<string, unkno
   return {
     text: "Hello world",
     outputLanguage: "auto",
-    provider: "openai",
-    model: "gpt-4o",
     ...overrides,
   };
 }
@@ -243,7 +237,7 @@ describe("SummariesService", () => {
         expect(error.details).toEqual({ fields: ["text"] });
       }
       const missing = captureValidateError(() =>
-        h.service.validateInput({ outputLanguage: "auto", provider: "openai", model: "gpt-4o" }),
+        h.service.validateInput({ outputLanguage: "auto", provider: "opencode", model: "kimi-k3" }),
       );
       expect(missing.code).toBe("VALIDATION_ERROR");
       expect(missing.details).toEqual({ fields: ["text"] });
@@ -310,38 +304,17 @@ describe("SummariesService", () => {
       }
     });
 
-    it("rejects invalid provider values", () => {
-      for (const provider of ["gemini", "OpenAI", "", undefined, null, 42]) {
-        const error = captureValidateError(() =>
-          h.service.validateInput(makeBody({ provider })),
-        );
-        expect(error.code).toBe("INVALID_PROVIDER");
-        expect(error.status).toBe(400);
-      }
-    });
-
-    it("rejects models outside the selected provider's allowlist or non-strings", () => {
-      for (const model of ["gpt-unknown", "claude-sonnet-4-5", "GPT-4O", "", undefined, null, 42, {}]) {
-        const error = captureValidateError(() =>
-          h.service.validateInput(makeBody({ model })),
-        );
-        expect(error.code).toBe("INVALID_MODEL");
-        expect(error.status).toBe(400);
-      }
-      const crossProvider = captureValidateError(() =>
-        h.service.validateInput(
-          makeBody({ provider: "anthropic", model: "gpt-4o" }),
-        ),
+    it("ignores legacy provider/model body fields (server config is fixed)", () => {
+      const result = h.service.validateInput(
+        makeBody({ provider: "gemini", model: "gpt-4o" }),
       );
-      expect(crossProvider.code).toBe("INVALID_MODEL");
-      expect(
-        h.service.validateInput(
-          makeBody({ provider: "anthropic", model: "claude-sonnet-4-5" }),
-        ).model,
-      ).toBe("claude-sonnet-4-5");
+      expect(result).toEqual({
+        transcript: "Hello world",
+        outputLanguage: "auto",
+      });
     });
 
-    it("applies guard ordering: length -> empty -> outputLanguage -> provider -> model", () => {
+    it("applies guard ordering: length -> empty -> outputLanguage", () => {
       const tooLongBadLanguage = captureValidateError(() =>
         h.service.validateInput(
           makeBody({ text: "a".repeat(20001), outputLanguage: "bad" }),
@@ -349,20 +322,15 @@ describe("SummariesService", () => {
       );
       expect(tooLongBadLanguage.code).toBe("INPUT_TOO_LONG");
 
-      const emptyBadProvider = captureValidateError(() =>
-        h.service.validateInput(makeBody({ text: "   ", provider: "bad" })),
+      const empty = captureValidateError(() =>
+        h.service.validateInput(makeBody({ text: "   " })),
       );
-      expect(emptyBadProvider.code).toBe("EMPTY_INPUT");
+      expect(empty.code).toBe("EMPTY_INPUT");
 
-      const badLanguageBadProvider = captureValidateError(() =>
-        h.service.validateInput(makeBody({ outputLanguage: "bad", provider: "bad" })),
+      const badLanguage = captureValidateError(() =>
+        h.service.validateInput(makeBody({ outputLanguage: "bad" })),
       );
-      expect(badLanguageBadProvider.code).toBe("INVALID_OUTPUT_LANGUAGE");
-
-      const badProviderBadModel = captureValidateError(() =>
-        h.service.validateInput(makeBody({ provider: "bad", model: "bad" })),
-      );
-      expect(badProviderBadModel.code).toBe("INVALID_PROVIDER");
+      expect(badLanguage.code).toBe("INVALID_OUTPUT_LANGUAGE");
     });
 
     it("trims and LF-normalizes CRLF/CR transcripts", () => {
@@ -370,15 +338,11 @@ describe("SummariesService", () => {
         makeBody({
           text: "  line1\r\nline2\rline3\r\n\r\nline5  ",
           outputLanguage: "ru",
-          provider: "anthropic",
-          model: "claude-sonnet-4-5",
         }),
       );
       expect(result).toEqual({
         transcript: "line1\nline2\nline3\n\nline5",
         outputLanguage: "ru",
-        provider: "anthropic",
-        model: "claude-sonnet-4-5",
       });
     });
   });
@@ -391,8 +355,8 @@ describe("SummariesService", () => {
         cacheKey: "cache-key-1",
         summary: "Cached summary",
         tasksJson: [{ title: "Cached task", owner: "Anya", deadline: "Friday" }],
-        provider: "anthropic",
-        model: "claude-sonnet-4-5",
+        provider: "opencode",
+        model: "kimi-k3",
         outputLanguage: "ru",
         detectedLanguage: "de",
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -400,7 +364,7 @@ describe("SummariesService", () => {
       } satisfies SummaryCacheRow);
       h.quota.getUsage.mockResolvedValue({ limit: 20, used: 20, remaining: 0 });
       h.keyResolver.resolve.mockRejectedValue(
-        new AppError("PROVIDER_KEY_MISSING", undefined, { provider: "anthropic" }),
+        new AppError("PROVIDER_KEY_MISSING", undefined, { provider: "opencode" }),
       );
       h.quota.reserve.mockRejectedValue(
         new AppError("QUOTA_EXCEEDED", undefined, { limit: 20, used: 20, remaining: 0 }),
@@ -411,8 +375,8 @@ describe("SummariesService", () => {
         makeBody({
           text: "  cached\r\ntext  ",
           outputLanguage: "ru",
-          provider: "anthropic",
-          model: "claude-sonnet-4-5",
+          provider: "opencode",
+          model: "kimi-k3",
         }),
         { requestId: "req-hit" },
       );
@@ -421,8 +385,8 @@ describe("SummariesService", () => {
         summary: "Cached summary",
         tasks: [{ title: "Cached task", owner: "Anya", deadline: "Friday" }],
         meta: {
-          provider: "anthropic",
-          model: "claude-sonnet-4-5",
+          provider: "opencode",
+          model: "kimi-k3",
           outputLanguage: "ru",
           detectedLanguage: "de",
           cached: true,
@@ -435,8 +399,8 @@ describe("SummariesService", () => {
         user.id,
         "cached\ntext",
         "ru",
-        "anthropic",
-        "claude-sonnet-4-5",
+        "opencode",
+        "kimi-k3",
       );
       expect(h.cache.lookup).toHaveBeenCalledWith(user.id, "cache-key-1");
       expect(h.quota.getUsage).toHaveBeenCalledWith(user.id);
@@ -452,8 +416,8 @@ describe("SummariesService", () => {
         event: "summary_outcome",
         requestId: "req-hit",
         userId: user.id,
-        provider: "anthropic",
-        model: "claude-sonnet-4-5",
+        provider: "opencode",
+        model: "kimi-k3",
         cache: "hit",
         outcome: "success",
         usedOwnKey: false,
@@ -515,8 +479,8 @@ describe("SummariesService", () => {
         makeBody({
           text: rawInputText,
           outputLanguage: "en",
-          provider: "openai",
-          model: "gpt-4o-mini",
+          provider: "opencode",
+          model: "kimi-k3",
         }),
         { requestId: "req-success" },
       );
@@ -534,12 +498,12 @@ describe("SummariesService", () => {
         user.id,
         normalizedTranscript,
         "en",
-        "openai",
-        "gpt-4o-mini",
+        "opencode",
+        "kimi-k3",
       );
       expect(h.cache.lookup).toHaveBeenCalledWith(user.id, "cache-key-1");
       expect(h.keyResolver.resolve).toHaveBeenCalledTimes(1);
-      expect(h.keyResolver.resolve).toHaveBeenCalledWith(user.id, "openai");
+      expect(h.keyResolver.resolve).toHaveBeenCalledWith(user.id);
       expect(h.quota.reserve).toHaveBeenCalledTimes(1);
       expect(h.quota.reserve).toHaveBeenCalledWith(user.id);
       expect(h.quota.refund).not.toHaveBeenCalled();
@@ -549,7 +513,7 @@ describe("SummariesService", () => {
       expect(h.adapter.generateSummary).toHaveBeenCalledWith({
         systemPrompt: buildSystemPrompt("en"),
         userPrompt: buildUserPrompt(normalizedTranscript),
-        model: "gpt-4o-mini",
+        model: "kimi-k3",
         maxTokens: SUMMARY_MAX_TOKENS,
         timeoutMs: h.config.aiTimeoutMs,
         apiKey: SERVER_KEY,
@@ -565,8 +529,8 @@ describe("SummariesService", () => {
         cacheKey: "cache-key-1",
         summary: "Summary text",
         tasks: expectedTasks,
-        provider: "openai",
-        model: "gpt-4o-mini",
+        provider: "opencode",
+        model: "kimi-k3",
         outputLanguage: "en",
         detectedLanguage: "en",
       });
@@ -577,8 +541,8 @@ describe("SummariesService", () => {
         summary: "Summary text",
         tasks: expectedTasks,
         meta: {
-          provider: "openai",
-          model: "gpt-4o-mini",
+          provider: "opencode",
+          model: "kimi-k3",
           outputLanguage: "en",
           detectedLanguage: "en",
           cached: false,
@@ -594,8 +558,8 @@ describe("SummariesService", () => {
         event: "summary_outcome",
         requestId: "req-success",
         userId: user.id,
-        provider: "openai",
-        model: "gpt-4o-mini",
+        provider: "opencode",
+        model: "kimi-k3",
         cache: "miss",
         outcome: "success",
         usedOwnKey: false,
@@ -649,8 +613,8 @@ describe("SummariesService", () => {
         summary: "Summary text",
         tasks: [{ title: "Task", owner: "Anya", deadline: null }],
         meta: {
-          provider: "openai",
-          model: "gpt-4o",
+          provider: "opencode",
+          model: "kimi-k3",
           outputLanguage: "auto",
           detectedLanguage: "en",
           cached: false,
@@ -673,8 +637,8 @@ describe("SummariesService", () => {
       expect(events).toHaveLength(1);
       expect(events[0]).toMatchObject({
         event: "summary_outcome",
-        provider: "openai",
-        model: "gpt-4o",
+        provider: "opencode",
+        model: "kimi-k3",
         cache: "miss",
         outcome: "success",
         usedOwnKey: true,
@@ -724,8 +688,8 @@ describe("SummariesService", () => {
           event: "summary_outcome",
           requestId: "req-fail",
           userId: user.id,
-          provider: "openai",
-          model: "gpt-4o",
+          provider: "opencode",
+          model: "kimi-k3",
           cache: "miss",
           outcome: code,
         });
@@ -865,8 +829,8 @@ describe("SummariesService", () => {
         expect(events[0]).toMatchObject({
           event: "summary_outcome",
           requestId: "req-invalid",
-          provider: "openai",
-          model: "gpt-4o",
+          provider: "opencode",
+          model: "kimi-k3",
           cache: "miss",
           outcome: "AI_INVALID_RESPONSE",
         });
@@ -912,8 +876,8 @@ describe("SummariesService", () => {
         summary: "Summary text",
         tasks: [{ title: "Task", owner: "Anya", deadline: null }],
         meta: {
-          provider: "openai",
-          model: "gpt-4o",
+          provider: "opencode",
+          model: "kimi-k3",
           outputLanguage: "auto",
           detectedLanguage: "en",
           cached: false,
@@ -934,8 +898,8 @@ describe("SummariesService", () => {
         event: "cache_store_failed",
         requestId: "req-cache-fail",
         userId: user.id,
-        provider: "openai",
-        model: "gpt-4o",
+        provider: "opencode",
+        model: "kimi-k3",
         errorName: "Error",
       });
       expect(stdoutEvents()).toContainEqual(
@@ -1003,8 +967,8 @@ describe("SummariesService", () => {
       expect(stdoutEvents()[0]).toMatchObject({
         event: "summary_outcome",
         requestId: "req-quota",
-        provider: "openai",
-        model: "gpt-4o",
+        provider: "opencode",
+        model: "kimi-k3",
         cache: "miss",
         outcome: "QUOTA_EXCEEDED",
       });
@@ -1015,9 +979,9 @@ describe("SummariesService", () => {
     it.each([
       [
         "PROVIDER_KEY_MISSING",
-        new AppError("PROVIDER_KEY_MISSING", undefined, { provider: "openai" }),
+        new AppError("PROVIDER_KEY_MISSING", undefined, { provider: "opencode" }),
         503,
-        { provider: "openai" },
+        { provider: "opencode" },
       ],
       ["PROVIDER_KEY_UNREADABLE", new AppError("PROVIDER_KEY_UNREADABLE"), 500, undefined],
     ])(

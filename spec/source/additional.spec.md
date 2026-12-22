@@ -6,8 +6,8 @@
 - Each user should have a limit on summary request count.
     - User should be able to easily see how many requests left.
 - Requests with summary results should be cached so same request does not use  more AI provider tokens.
-- If possible, user should be able to add his own AI provider credentials and keys to use instead of the default AI provider.
-- All possible AI providers which are mentioned in spec should be usable with the option to select which to use.
+- If possible, user should be able to add their own OpenCode API key to use instead of the default server key.
+- Use OpenCode (through its OpenAI-compatible API) as the only AI provider instead of the OpenAI/Anthropic/DeepSeek providers mentioned in the base spec, because the author cannot use those other provider subscriptions; do not offer provider or model selection.
 - README.md should also contain suggestions on what may be or should be implemented next but is out of scope.
 - README.md should mention limitations of the solutions.
 - There should be a reasonable limit on a request size. User should see how much of that limit used when entering the request.

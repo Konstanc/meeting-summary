@@ -1,4 +1,3 @@
-import type { ProviderId } from "@meeting-summary/shared";
 import { AppError } from "../../src/common/errors/app-error";
 import type { ProviderCredentialRow } from "../../src/db/schema";
 import { CryptoService, KeyDecryptionError } from "../../src/providers/crypto.service";
@@ -10,15 +9,12 @@ import {
 import type { ProviderRegistryService } from "../../src/providers/registry.service";
 import { makeConfig } from "./test-fixtures";
 
-function credentialRow(
-  provider: ProviderId,
-  payload: { cipher: string; iv: string; tag: string },
-): ProviderCredentialRow {
+function credentialRow(payload: { cipher: string; iv: string; tag: string }): ProviderCredentialRow {
   const now = new Date("2026-01-01T00:00:00.000Z");
   return {
     id: "cred-1",
     userId: "user-1",
-    provider,
+    provider: "opencode",
     keyCipher: payload.cipher,
     keyIv: payload.iv,
     keyTag: payload.tag,
@@ -35,7 +31,7 @@ function createResolver(options: {
   mockMode?: boolean;
 }) {
   const credentials = {
-    findByUserAndProvider: jest.fn(async () => options.credential),
+    findByUser: jest.fn(async () => options.credential),
   };
   const decrypt = options.decrypt ?? jest.fn();
   const crypto = { decrypt };
@@ -52,23 +48,23 @@ function createResolver(options: {
 }
 
 describe("KeyResolverService", () => {
-  it("uses and decrypts the user's stored credential first, reporting usedOwnKey true", async () => {
+  it("uses and decrypts the user's stored OpenCode credential first, reporting usedOwnKey true", async () => {
     const payload = { cipher: "cipher-b64", iv: "iv-b64", tag: "tag-b64" };
     const { resolver, credentials, decrypt, registry } = createResolver({
-      credential: credentialRow("openai", payload),
-      decrypt: jest.fn(() => "sk-user-owned-key"),
-      serverKey: "sk-server-key",
+      credential: credentialRow(payload),
+      decrypt: jest.fn(() => "oc_sk_user_owned_key"),
+      serverKey: "oc_sk_server_key",
       mockMode: true,
     });
 
-    const resolved = await resolver.resolve("user-1", "openai");
+    const resolved = await resolver.resolve("user-1");
 
     expect(resolved).toEqual({
-      apiKey: "sk-user-owned-key",
+      apiKey: "oc_sk_user_owned_key",
       source: "user",
       usedOwnKey: true,
     });
-    expect(credentials.findByUserAndProvider).toHaveBeenCalledWith("user-1", "openai");
+    expect(credentials.findByUser).toHaveBeenCalledWith("user-1");
     expect(decrypt).toHaveBeenCalledWith({
       cipher: "cipher-b64",
       iv: "iv-b64",
@@ -80,16 +76,16 @@ describe("KeyResolverService", () => {
 
   it("uses the user's credential in mock mode even with no server key", async () => {
     const { resolver, decrypt, registry } = createResolver({
-      credential: credentialRow("anthropic", { cipher: "c", iv: "i", tag: "t" }),
-      decrypt: jest.fn(() => "sk-own-in-mock"),
+      credential: credentialRow({ cipher: "c", iv: "i", tag: "t" }),
+      decrypt: jest.fn(() => "oc_sk_own_in_mock"),
       serverKey: null,
       mockMode: true,
     });
 
-    const resolved = await resolver.resolve("user-2", "anthropic");
+    const resolved = await resolver.resolve("user-2");
 
     expect(resolved).toEqual({
-      apiKey: "sk-own-in-mock",
+      apiKey: "oc_sk_own_in_mock",
       source: "user",
       usedOwnKey: true,
     });
@@ -100,10 +96,10 @@ describe("KeyResolverService", () => {
 
   it("decrypts a real AES-256-GCM credential round trip", async () => {
     const crypto = new CryptoService(makeConfig());
-    const encrypted = crypto.encrypt("sk-real-roundtrip-key");
+    const encrypted = crypto.encrypt("oc_sk_real_roundtrip_key");
     const credentials = {
-      findByUserAndProvider: jest.fn(async () =>
-        credentialRow("deepseek", {
+      findByUser: jest.fn(async () =>
+        credentialRow({
           cipher: encrypted.cipher,
           iv: encrypted.iv,
           tag: encrypted.tag,
@@ -111,7 +107,7 @@ describe("KeyResolverService", () => {
       ),
     };
     const registry = {
-      getServerApiKey: jest.fn(() => "sk-server"),
+      getServerApiKey: jest.fn(() => "oc_sk_server"),
       isMockMode: jest.fn(() => false),
     };
     const resolver = new KeyResolverService(
@@ -120,8 +116,8 @@ describe("KeyResolverService", () => {
       registry as unknown as ProviderRegistryService,
     );
 
-    await expect(resolver.resolve("user-1", "deepseek")).resolves.toEqual({
-      apiKey: "sk-real-roundtrip-key",
+    await expect(resolver.resolve("user-1")).resolves.toEqual({
+      apiKey: "oc_sk_real_roundtrip_key",
       source: "user",
       usedOwnKey: true,
     });
@@ -131,20 +127,20 @@ describe("KeyResolverService", () => {
   it("throws PROVIDER_KEY_UNREADABLE on decryption failure and never falls back", async () => {
     for (const thrown of [
       new KeyDecryptionError(),
-      new Error("raw crypto failure sk-secret"),
+      new Error("raw crypto failure oc_sk_secret"),
     ]) {
       const { resolver, decrypt, registry } = createResolver({
-        credential: credentialRow("openai", { cipher: "bad", iv: "bad", tag: "bad" }),
+        credential: credentialRow({ cipher: "bad", iv: "bad", tag: "bad" }),
         decrypt: jest.fn(() => {
           throw thrown;
         }),
-        serverKey: "sk-server-key",
+        serverKey: "oc_sk_server_key",
         mockMode: true,
       });
 
       let caught: unknown;
       try {
-        await resolver.resolve("user-1", "openai");
+        await resolver.resolve("user-1");
       } catch (error) {
         caught = error;
       }
@@ -153,7 +149,7 @@ describe("KeyResolverService", () => {
       const appError = caught as AppError;
       expect(appError.code).toBe("PROVIDER_KEY_UNREADABLE");
       expect(appError.status).toBe(500);
-      expect(appError.message).not.toContain("sk-secret");
+      expect(appError.message).not.toContain("oc_sk_secret");
       expect(appError.message).not.toContain("raw crypto failure");
       expect(decrypt).toHaveBeenCalledTimes(1);
       expect(registry.getServerApiKey).not.toHaveBeenCalled();
@@ -163,11 +159,11 @@ describe("KeyResolverService", () => {
 
   it("surfaces PROVIDER_KEY_UNREADABLE when a real credential is encrypted under a different key", async () => {
     const encryptor = new CryptoService(makeConfig({ encryptionKey: Buffer.alloc(32, 7) }));
-    const encrypted = encryptor.encrypt("sk-encrypted-with-other-key");
+    const encrypted = encryptor.encrypt("oc_sk_encrypted_with_other_key");
     const decryptor = new CryptoService(makeConfig({ encryptionKey: Buffer.alloc(32, 9) }));
     const credentials = {
-      findByUserAndProvider: jest.fn(async () =>
-        credentialRow("openai", {
+      findByUser: jest.fn(async () =>
+        credentialRow({
           cipher: encrypted.cipher,
           iv: encrypted.iv,
           tag: encrypted.tag,
@@ -175,7 +171,7 @@ describe("KeyResolverService", () => {
       ),
     };
     const registry = {
-      getServerApiKey: jest.fn(() => "sk-server"),
+      getServerApiKey: jest.fn(() => "oc_sk_server"),
       isMockMode: jest.fn(() => true),
     };
     const resolver = new KeyResolverService(
@@ -184,7 +180,7 @@ describe("KeyResolverService", () => {
       registry as unknown as ProviderRegistryService,
     );
 
-    await expect(resolver.resolve("user-1", "openai")).rejects.toMatchObject({
+    await expect(resolver.resolve("user-1")).rejects.toMatchObject({
       name: "AppError",
       code: "PROVIDER_KEY_UNREADABLE",
       status: 500,
@@ -198,20 +194,20 @@ describe("KeyResolverService", () => {
       const { resolver, credentials, decrypt, registry } = createResolver({
         credential: undefined,
         decrypt: jest.fn(),
-        serverKey: "sk-server-default",
+        serverKey: "oc_sk_server_default",
         mockMode,
       });
 
-      const resolved = await resolver.resolve("user-1", "deepseek");
+      const resolved = await resolver.resolve("user-1");
 
       expect(resolved).toEqual({
-        apiKey: "sk-server-default",
+        apiKey: "oc_sk_server_default",
         source: "server",
         usedOwnKey: false,
       });
-      expect(credentials.findByUserAndProvider).toHaveBeenCalledWith("user-1", "deepseek");
+      expect(credentials.findByUser).toHaveBeenCalledWith("user-1");
       expect(decrypt).not.toHaveBeenCalled();
-      expect(registry.getServerApiKey).toHaveBeenCalledWith("deepseek");
+      expect(registry.getServerApiKey).toHaveBeenCalledTimes(1);
       // Server key wins before mock mode is consulted.
       expect(registry.isMockMode).not.toHaveBeenCalled();
     }
@@ -225,7 +221,7 @@ describe("KeyResolverService", () => {
       mockMode: true,
     });
 
-    const resolved = await resolver.resolve("user-1", "anthropic");
+    const resolved = await resolver.resolve("user-1");
 
     expect(resolved).toEqual({
       apiKey: MOCK_SYNTHETIC_API_KEY,
@@ -234,11 +230,11 @@ describe("KeyResolverService", () => {
     });
     expect(MOCK_SYNTHETIC_API_KEY).toBe("mock-synthetic-server-key");
     expect(decrypt).not.toHaveBeenCalled();
-    expect(registry.getServerApiKey).toHaveBeenCalledWith("anthropic");
+    expect(registry.getServerApiKey).toHaveBeenCalledTimes(1);
     expect(registry.isMockMode).toHaveBeenCalledTimes(1);
   });
 
-  it("throws PROVIDER_KEY_MISSING (503) with provider details when nothing resolves", async () => {
+  it("throws PROVIDER_KEY_MISSING (503) with OpenCode provider details when nothing resolves", async () => {
     const { resolver, decrypt, registry } = createResolver({
       credential: undefined,
       decrypt: jest.fn(),
@@ -248,7 +244,7 @@ describe("KeyResolverService", () => {
 
     let caught: unknown;
     try {
-      await resolver.resolve("user-1", "anthropic");
+      await resolver.resolve("user-1");
     } catch (error) {
       caught = error;
     }
@@ -257,10 +253,10 @@ describe("KeyResolverService", () => {
     const appError = caught as AppError;
     expect(appError.code).toBe("PROVIDER_KEY_MISSING");
     expect(appError.status).toBe(503);
-    expect(appError.details).toEqual({ provider: "anthropic" });
-    expect(appError.message).not.toContain("sk-");
+    expect(appError.details).toEqual({ provider: "opencode" });
+    expect(appError.message).not.toContain("oc_sk_");
     expect(decrypt).not.toHaveBeenCalled();
-    expect(registry.getServerApiKey).toHaveBeenCalledWith("anthropic");
+    expect(registry.getServerApiKey).toHaveBeenCalledTimes(1);
     expect(registry.isMockMode).toHaveBeenCalledTimes(1);
   });
 });

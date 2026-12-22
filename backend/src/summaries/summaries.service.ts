@@ -1,9 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
   isOutputLanguage,
-  isProviderId,
   type OutputLanguage,
-  type ProviderId,
   type SummaryResponse,
 } from "@meeting-summary/shared";
 import { APP_CONFIG } from "../common/config/config.module";
@@ -25,8 +23,6 @@ export const SUMMARY_MAX_TOKENS = 4096;
 interface ValidatedSummaryInput {
   transcript: string;
   outputLanguage: OutputLanguage;
-  provider: ProviderId;
-  model: string;
 }
 
 export interface SummaryRequestContext {
@@ -62,26 +58,20 @@ export class SummariesService {
     if (!isOutputLanguage(body.outputLanguage)) {
       throw new AppError("INVALID_OUTPUT_LANGUAGE");
     }
-    if (!isProviderId(body.provider)) {
-      throw new AppError("INVALID_PROVIDER");
-    }
-    if (!this.registry.isSupportedModel(body.provider, body.model)) {
-      throw new AppError("INVALID_MODEL");
-    }
     const transcript = text.trim().replace(/\r\n?/g, "\n");
     return {
       transcript,
       outputLanguage: body.outputLanguage,
-      provider: body.provider,
-      model: body.model,
     };
   }
 
   /**
    * Executes the fixed pipeline: validate -> cache lookup -> key resolution ->
-   * atomic quota reserve (server/synthetic key only) -> exactly one provider
-   * call -> parse/validate/normalize -> best-effort cache write -> response.
-   * Cache hits require no key, quota, or provider call and work at quota 0.
+   * atomic quota reserve (server/synthetic key only) -> exactly one OpenCode
+   * provider call -> parse/validate/normalize -> best-effort cache write ->
+   * response. Provider ("opencode") and model are server-configured and never
+   * chosen by the client. Cache hits require no key, quota, or provider call
+   * and work at quota 0.
    */
   async summarize(
     user: UserRow,
@@ -89,6 +79,8 @@ export class SummariesService {
     context: SummaryRequestContext = {},
   ): Promise<SummaryResponse> {
     const startedAt = Date.now();
+    const provider = this.registry.getProviderId();
+    const model = this.registry.getModel();
     let providerForLog: string | undefined;
     let modelForLog: string | undefined;
     let cacheForLog: "hit" | "miss" | undefined;
@@ -109,16 +101,16 @@ export class SummariesService {
 
     try {
       const input = this.validateInput(body);
-      providerForLog = input.provider;
-      modelForLog = input.model;
+      providerForLog = provider;
+      modelForLog = model;
 
       // Step 2: canonical cache lookup precedes key resolution and quota.
       const cacheKey = this.cache.buildKey(
         user.id,
         input.transcript,
         input.outputLanguage,
-        input.provider,
-        input.model,
+        provider,
+        model,
       );
       const cached = await this.cache.lookup(user.id, cacheKey);
       if (cached) {
@@ -128,8 +120,8 @@ export class SummariesService {
           summary: cached.summary,
           tasks: cached.tasksJson,
           meta: {
-            provider: input.provider,
-            model: input.model,
+            provider,
+            model,
             outputLanguage: input.outputLanguage,
             detectedLanguage: cached.detectedLanguage,
             cached: true,
@@ -144,7 +136,7 @@ export class SummariesService {
       cacheForLog = "miss";
 
       // Step 3: resolve key (user -> server -> mock synthetic -> missing).
-      const resolvedKey = await this.keyResolver.resolve(user.id, input.provider);
+      const resolvedKey = await this.keyResolver.resolve(user.id);
 
       // Step 4: server/synthetic keys atomically reserve one quota unit; own keys bypass.
       let quotaReserved = false;
@@ -156,11 +148,11 @@ export class SummariesService {
       // Steps 5-7: exactly one provider call, parse/validate/normalize; failures refund.
       let parsedOutput;
       try {
-        const adapter = this.registry.getAdapter(input.provider);
+        const adapter = this.registry.getAdapter();
         const providerResult = await adapter.generateSummary({
           systemPrompt: buildSystemPrompt(input.outputLanguage),
           userPrompt: buildUserPrompt(input.transcript),
-          model: input.model,
+          model,
           maxTokens: SUMMARY_MAX_TOKENS,
           timeoutMs: this.config.aiTimeoutMs,
           apiKey: resolvedKey.apiKey,
@@ -196,8 +188,8 @@ export class SummariesService {
           cacheKey,
           summary: parsedOutput.summary,
           tasks: parsedOutput.tasks,
-          provider: input.provider,
-          model: input.model,
+          provider,
+          model,
           outputLanguage: input.outputLanguage,
           detectedLanguage: parsedOutput.detectedLanguage,
         });
@@ -206,8 +198,8 @@ export class SummariesService {
           event: "cache_store_failed",
           requestId: context.requestId,
           userId: user.id,
-          provider: input.provider,
-          model: input.model,
+          provider,
+          model,
           errorName: storeError instanceof Error ? storeError.name : "UnknownError",
         });
       }
@@ -218,8 +210,8 @@ export class SummariesService {
         summary: parsedOutput.summary,
         tasks: parsedOutput.tasks,
         meta: {
-          provider: input.provider,
-          model: input.model,
+          provider,
+          model,
           outputLanguage: input.outputLanguage,
           detectedLanguage: parsedOutput.detectedLanguage,
           cached: false,

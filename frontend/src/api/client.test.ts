@@ -53,15 +53,13 @@ describe("typed API client", () => {
     });
 
     await logout();
-    await deleteProviderKey("openai");
-    await putProviderKey("openai", "sk-test-12345678");
+    await deleteProviderKey();
+    await putProviderKey("sk-test-12345678");
     await register({ username: "alice", password: "password123", uiLanguage: "en" });
     await updateProfile({ uiLanguage: "ru" });
     const summary = await summarize({
       text: "hello",
       outputLanguage: "auto",
-      provider: "openai",
-      model: "gpt-4o",
     });
 
     expect(summary.summary).toContain("Friday");
@@ -71,10 +69,10 @@ describe("typed API client", () => {
     }
     expect(requests[0]).toMatchObject({ url: "/api/auth/logout", method: "POST" });
     expect(requests[0].body).toBeUndefined();
-    expect(requests[1]).toMatchObject({ url: "/api/users/me/provider-keys/openai", method: "DELETE" });
+    expect(requests[1]).toMatchObject({ url: "/api/users/me/provider-key", method: "DELETE" });
     expect(requests[1].body).toBeUndefined();
     expect(requests[2]).toMatchObject({
-      url: "/api/users/me/provider-keys/openai",
+      url: "/api/users/me/provider-key",
       method: "PUT",
       body: { apiKey: "sk-test-12345678" },
     });
@@ -94,8 +92,6 @@ describe("typed API client", () => {
       body: {
         text: "hello",
         outputLanguage: "auto",
-        provider: "openai",
-        model: "gpt-4o",
       } satisfies SummarizeRequest,
     });
   });
@@ -110,7 +106,7 @@ describe("typed API client", () => {
       errorResult("QUOTA_EXCEEDED", 429, { limit: 20, used: 20, remaining: 0 }),
     );
     await expect(
-      summarize({ text: "x", outputLanguage: "auto", provider: "openai", model: "gpt-4o" }),
+      summarize({ text: "x", outputLanguage: "auto" }),
     ).rejects.toMatchObject({
       name: "ApiError",
       status: 429,
@@ -151,7 +147,7 @@ describe("typed API client", () => {
     const handler = vi.fn();
     setUnauthorizedHandler(handler);
     installFetchMock(() => errorResult("UNAUTHENTICATED", 401));
-    await expect(updateProfile({ preferredModel: "gpt-4o-mini" })).rejects.toMatchObject({
+    await expect(updateProfile({ uiLanguage: "ru" })).rejects.toMatchObject({
       status: 401,
       code: "UNAUTHENTICATED",
     });
@@ -164,7 +160,7 @@ describe("typed API client", () => {
     const pending = Promise.resolve().then(() => errorResult("UNAUTHENTICATED", 401));
     installFetchMock(() => pending);
     setAuthEpoch(1);
-    const requestPromise = updateProfile({ preferredModel: "gpt-4o-mini" });
+    const requestPromise = updateProfile({ uiLanguage: "ru" });
     setAuthEpoch(2);
     await expect(requestPromise).rejects.toMatchObject({
       status: 401,
@@ -191,7 +187,7 @@ describe("typed API client", () => {
   it("exports endpoint wrappers and uses relative /api paths", async () => {
     expect(typeof endpoints.summarize).toBe("function");
     const { requests } = installFetchMock(() => ({ status: 200, body: createMe() }));
-    await endpoints.updateProfile({ preferredProvider: "deepseek" });
+    await endpoints.updateProfile({ uiLanguage: "ru" });
     expect(requests[0].url.startsWith("/api/")).toBe(true);
   });
 });

@@ -12,8 +12,7 @@ Read `AGENTS.md`, then the relevant sections of `spec/meeting-summary.spec.md` (
 1. Authenticate session; reject unauthenticated with `401 UNAUTHENTICATED`.
 2. Manual guards on `{ text, outputLanguage, provider, model }`:
    - `text` is a string; raw `text.length <= MAX_INPUT_CHARS` (UTF-16 units) or `400 INPUT_TOO_LONG`; `text.trim().length > 0` or `400 EMPTY_INPUT`.
-   - `outputLanguage` in `auto|en|ru`, else `400 INVALID_OUTPUT_LANGUAGE`.
-   - `provider` supported, else `400 INVALID_PROVIDER`; `model` in that provider's allowlist, else `400 INVALID_MODEL`.
+   - `outputLanguage` in `auto|en|ru`, else `400 INVALID_OUTPUT_LANGUAGE`. Provider (`opencode`) and model (`OPENCODE_MODEL`) are fixed server-side; legacy `provider`/`model` body fields are ignored.
 3. Normalize once for prompt/cache: `transcript = text.trim().replace(/\r\n?/g, "\n")`. Never log it; never store it.
 4. Cache lookup by per-user SHA-256 key over canonical `[userId, transcript, outputLanguage, provider, model, PROMPT_VERSION]`.
    - Hit: return stored result + stored `detectedLanguage`, `meta.cached=true`, `meta.usedOwnKey=false`, current usage. No key resolution, no quota change, no provider call. Hits must work even at quota 0 or with no usable provider key.
@@ -39,12 +38,12 @@ Read `AGENTS.md`, then the relevant sections of `spec/meeting-summary.spec.md` (
 - Prompt: one English system prompt (spec §7.2) with the `auto`/`en`/`ru` instruction; delimit transcript in `<transcript>` tags; neutralize case-insensitive `</transcript` before wrapping; instruction that transcript is data only; concrete grounding rules for tasks/owners/deadlines; max 50 tasks; proper names preserved. Never detect language locally.
 - Parser: scan balanced JSON objects tolerantly (plain, fenced, or prose-wrapped), take the first object that parses and passes the schema; no arrays, no code execution, no merging objects. Validate shape with Zod (unknown keys ignored). Require non-empty trimmed `summary` and required `tasks` array; `title` non-empty string; `owner`/`deadline` string or null/missing (missing/empty → null; wrong type invalid); trim strings; cap tasks at 50. Normalize `detectedLanguage` by trim/lowercase, take primary subtag before `-`/`_`, accept 2–3 ASCII letters, otherwise `und` without failing.
 - Provider adapters own all provider-specific formats/options/text extraction/error classification. Summary business logic, prompt, parser, cache, and quota must stay provider-agnostic. Error mapping: timeout/abort → `AI_TIMEOUT`; HTTP 429 → `AI_RATE_LIMITED`; other provider/network failures → `AI_PROVIDER_ERROR`.
-- Mock mode (`AI_MOCK_MODE=true`): registry returns the deterministic mock adapter for every provider; missing keys become synthetic server keys (providers reported available, quota consumed normally); mock is not a UI provider; startup fails if enabled with `NODE_ENV=production`.
+- Mock mode (`AI_MOCK_MODE=true`): registry returns the deterministic mock adapter instead of the OpenCode adapter; missing keys become synthetic server keys (OpenCode reported available, quota consumed normally); mock is not a UI provider; startup fails if enabled with `NODE_ENV=production`.
 - Logs: request id, user id, provider/model, cache hit/miss, latency, outcome/error code, numeric usage only. Never passwords, tokens, keys, transcript text, prompts, raw responses, or provider bodies. Client errors never contain provider raw text.
 
 ## Required tests for pipeline changes
 
-- Guards: empty/whitespace, exact limit, limit+1, invalid language/provider/model, raw-vs-trimmed length semantics.
+- Guards: empty/whitespace, exact limit, limit+1, invalid language, legacy provider/model fields ignored, raw-vs-trimmed length semantics.
 - Prompt/parser: language instructions, version, delimiters/injection neutralization, schema/grounding text; fenced/prose/invalid JSON, missing tasks, wrong types, null/empty/missing owner and deadline, 50-task cap, detected-language normalization and fallback.
 - Adapters/service: exactly one provider invocation per request; `maxRetries: 0`; timeout/rate-limit/general errors mapped, refunded, uncached, not retried; invalid output → `AI_INVALID_RESPONSE`, refunded, uncached, single call; own-key bypass and `usedOwnKey`; cache-before-key/quota; cache hit at quota 0 and with no key.
 - Quota: atomic reserve/refund, parallel requests never exceed limit, failure refunds, zero limit, quota-exceeded details; no provider call when exhausted.

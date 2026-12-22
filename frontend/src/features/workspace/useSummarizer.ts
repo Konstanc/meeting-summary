@@ -2,7 +2,6 @@ import { useCallback, useState } from "react";
 import {
   isOutputLanguage,
   type OutputLanguage,
-  type ProviderId,
   type SummarizeRequest,
   type SummaryResponse,
 } from "@meeting-summary/shared";
@@ -12,8 +11,6 @@ import { useAuth } from "../../auth/AuthContext";
 import { usePending } from "../../lib/usePending";
 
 export interface UseSummarizerOptions {
-  provider: ProviderId;
-  model: string;
   maxInputChars: number;
 }
 
@@ -22,7 +19,7 @@ export interface UseSummarizerOptions {
  * the trimmed request text and current controls; edits made while loading do not affect
  * the in-flight request. Errors never clear the textarea or a displayed previous result.
  */
-export function useSummarizer({ provider, model, maxInputChars }: UseSummarizerOptions) {
+export function useSummarizer({ maxInputChars }: UseSummarizerOptions) {
   const { applySummaryMeta, applyQuotaExceeded, getAuthEpoch } = useAuth();
   const [text, setTextState] = useState("");
   const [outputLanguage, setOutputLanguageState] = useState<OutputLanguage>("auto");
@@ -59,15 +56,10 @@ export function useSummarizer({ provider, model, maxInputChars }: UseSummarizerO
       if (text.length > maxInputChars) {
         return;
       }
-      if (!model) {
-        return;
-      }
 
       const snapshot: SummarizeRequest = {
         text: text.trim(),
         outputLanguage,
-        provider,
-        model,
       };
 
       const epoch = getAuthEpoch();
@@ -96,9 +88,7 @@ export function useSummarizer({ provider, model, maxInputChars }: UseSummarizerO
     applySummaryMeta,
     getAuthEpoch,
     maxInputChars,
-    model,
     outputLanguage,
-    provider,
     result,
     run,
     text,

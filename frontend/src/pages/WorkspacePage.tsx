@@ -3,14 +3,12 @@ import { useTranslation } from "react-i18next";
 import { OUTPUT_LANGUAGES, isOutputLanguage } from "@meeting-summary/shared";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
-import { ProviderModelControls } from "../components/ProviderModelControls";
 import { QuotaGuidance } from "../components/QuotaGuidance";
 import { Spinner } from "../components/Spinner";
 import { ResultPanel } from "../features/workspace/ResultPanel";
 import { SummaryErrorAlert } from "../features/workspace/SummaryErrorAlert";
 import { TranscriptInput } from "../features/workspace/TranscriptInput";
 import { useSummarizer } from "../features/workspace/useSummarizer";
-import { useProviderPreferences } from "../features/settings/useProviderPreferences";
 
 const OUTPUT_LANGUAGE_LABEL_KEYS = {
   auto: "outputLanguage.auto",
@@ -20,12 +18,7 @@ const OUTPUT_LANGUAGE_LABEL_KEYS = {
 
 function WorkspaceContent({ maxInputChars }: { maxInputChars: number }) {
   const { t } = useTranslation();
-  const prefs = useProviderPreferences();
-  const summarizer = useSummarizer({
-    provider: prefs.provider,
-    model: prefs.model,
-    maxInputChars,
-  });
+  const summarizer = useSummarizer({ maxInputChars });
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
@@ -47,7 +40,7 @@ function WorkspaceContent({ maxInputChars }: { maxInputChars: number }) {
     <div className="min-h-screen bg-slate-50">
       <Header current="workspace" />
       <main className="mx-auto max-w-5xl space-y-6 px-4 py-6">
-        <QuotaGuidance provider={prefs.provider} />
+        <QuotaGuidance />
 
         <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <form onSubmit={(event) => void handleSubmit(event)} noValidate className="space-y-5">
@@ -61,48 +54,44 @@ function WorkspaceContent({ maxInputChars }: { maxInputChars: number }) {
               onTextChange={summarizer.handleTextChange}
             />
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <label htmlFor="output-language-select" className="block text-sm font-medium text-slate-800">
-                  {t("outputLanguage.label")}
-                </label>
-                <select
-                  id="output-language-select"
-                  value={summarizer.outputLanguage}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    if (isOutputLanguage(value)) summarizer.setOutputLanguage(value);
-                  }}
-                  aria-describedby={outputLanguageDescribedBy}
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm"
-                >
-                  {OUTPUT_LANGUAGES.map((language) => (
-                    <option key={language} value={language}>
-                      {t(OUTPUT_LANGUAGE_LABEL_KEYS[language])}
-                    </option>
-                  ))}
-                </select>
-                {summarizer.outputLanguage !== "auto" && (
-                  <p id="output-language-override" className="mt-1 text-sm font-medium text-indigo-800">
-                    {t("workspace.outputLanguageOverrideActive", {
-                      language: t(OUTPUT_LANGUAGE_LABEL_KEYS[summarizer.outputLanguage]),
-                    })}
-                  </p>
-                )}
-                <p id="output-language-helper" className="mt-1 text-xs text-slate-600">
-                  {t("workspace.outputLanguageHelper")}
+            <div>
+              <label htmlFor="output-language-select" className="block text-sm font-medium text-slate-800">
+                {t("outputLanguage.label")}
+              </label>
+              <select
+                id="output-language-select"
+                value={summarizer.outputLanguage}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (isOutputLanguage(value)) summarizer.setOutputLanguage(value);
+                }}
+                aria-describedby={outputLanguageDescribedBy}
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm sm:max-w-xs"
+              >
+                {OUTPUT_LANGUAGES.map((language) => (
+                  <option key={language} value={language}>
+                    {t(OUTPUT_LANGUAGE_LABEL_KEYS[language])}
+                  </option>
+                ))}
+              </select>
+              {summarizer.outputLanguage !== "auto" && (
+                <p id="output-language-override" className="mt-1 text-sm font-medium text-indigo-800">
+                  {t("workspace.outputLanguageOverrideActive", {
+                    language: t(OUTPUT_LANGUAGE_LABEL_KEYS[summarizer.outputLanguage]),
+                  })}
                 </p>
-                {mismatch && (
-                  <p
-                    id="output-language-mismatch"
-                    className="mt-1 text-sm font-semibold text-amber-900"
-                  >
-                    {t("workspace.outputLanguageMismatch")}
-                  </p>
-                )}
-              </div>
-
-              <ProviderModelControls variant="workspace" idPrefix="workspace" prefs={prefs} />
+              )}
+              <p id="output-language-helper" className="mt-1 text-xs text-slate-600">
+                {t("workspace.outputLanguageHelper")}
+              </p>
+              {mismatch && (
+                <p
+                  id="output-language-mismatch"
+                  className="mt-1 text-sm font-semibold text-amber-900"
+                >
+                  {t("workspace.outputLanguageMismatch")}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-4">

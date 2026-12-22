@@ -1,11 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { MeResponse, ProviderId } from "@meeting-summary/shared";
+import type { MeResponse } from "@meeting-summary/shared";
 import { ApiError } from "../../api/client";
 import { deleteProviderKey, putProviderKey } from "../../api/endpoints";
 import { useAuth } from "../../auth/AuthContext";
 import { localizeError } from "../../i18n/errors";
-import { PROVIDER_NAME_KEYS } from "../../lib/providerLabels";
 import { usePending } from "../../lib/usePending";
 import { Spinner } from "../../components/Spinner";
 
@@ -16,27 +15,20 @@ const API_KEY_FIELD_KEYS = {
 
 type ApiKeyFieldError = keyof typeof API_KEY_FIELD_KEYS;
 
-export function ProviderKeyCard({
-  provider,
-  me,
-}: {
-  provider: ProviderId;
-  me: MeResponse;
-}) {
+export function ProviderKeyCard({ me }: { me: MeResponse }) {
   const { t } = useTranslation();
   const { applyScopedMe, getAuthEpoch } = useAuth();
-  const status = me.providers[provider];
-  const providerName = t(PROVIDER_NAME_KEYS[provider]);
+  const status = me.provider;
 
   const [apiKey, setApiKey] = useState("");
   const [fieldError, setFieldError] = useState<ApiKeyFieldError | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const { pendingAction, run } = usePending<"save" | "delete">();
 
-  const inputId = `provider-key-${provider}`;
-  const helperId = `provider-key-${provider}-helper`;
-  const fieldErrorId = `provider-key-${provider}-error`;
-  const cardTitleId = `provider-card-${provider}`;
+  const inputId = "provider-key-opencode";
+  const helperId = "provider-key-opencode-helper";
+  const fieldErrorId = "provider-key-opencode-error";
+  const cardTitleId = "provider-card-opencode";
   const pending = pendingAction !== null;
 
   const handleSave = (event: FormEvent<HTMLFormElement>): void => {
@@ -55,8 +47,8 @@ export function ProviderKeyCard({
 
       const epoch = getAuthEpoch();
       try {
-        const updated = await putProviderKey(provider, trimmed);
-        applyScopedMe(updated, { kind: "provider", provider }, epoch);
+        const updated = await putProviderKey(trimmed);
+        applyScopedMe(updated, { kind: "provider" }, epoch);
         setApiKey("");
         setFieldError(null);
       } catch (error) {
@@ -70,8 +62,8 @@ export function ProviderKeyCard({
       const epoch = getAuthEpoch();
       setErrorCode(null);
       try {
-        const updated = await deleteProviderKey(provider);
-        applyScopedMe(updated, { kind: "provider", provider }, epoch);
+        const updated = await deleteProviderKey();
+        applyScopedMe(updated, { kind: "provider" }, epoch);
       } catch (error) {
         setErrorCode(error instanceof ApiError ? error.code : "UNKNOWN_ERROR");
       }
@@ -96,25 +88,25 @@ export function ProviderKeyCard({
     <section
       aria-labelledby={cardTitleId}
       className="rounded-md border border-slate-200 bg-slate-50 p-4"
-      data-testid={`provider-card-${provider}`}
+      data-testid="provider-card-opencode"
     >
       <h3 id={cardTitleId} className="text-base font-semibold text-slate-900">
-        {providerName}
+        {t("providers.opencode")}
       </h3>
       <p className="mt-1 text-sm text-slate-700">
-        {t("settings.modelsLabel", { models: status.models.join(", ") })}
+        {t("settings.modelLabel", { model: status.model })}
       </p>
-      <p className="mt-2 text-sm font-medium text-slate-800" data-testid={`provider-status-${provider}`}>
+      <p className="mt-2 text-sm font-medium text-slate-800" data-testid="provider-status-opencode">
         {statusText}
       </p>
 
       <form onSubmit={handleSave} noValidate className="mt-4 space-y-2">
         <label htmlFor={inputId} className="block text-sm font-medium text-slate-800">
-          {t("settings.apiKeyLabel", { provider: providerName })}
+          {t("settings.apiKeyLabel")}
         </label>
         <input
           id={inputId}
-          name={`api-key-${provider}`}
+          name="api-key-opencode"
           type="password"
           autoComplete="off"
           value={apiKey}

@@ -13,7 +13,6 @@ import type {
   FrontendErrorCode,
   LoginRequest,
   MeResponse,
-  ProviderId,
   RegisterRequest,
   SummaryMeta,
   UiLanguage,
@@ -38,10 +37,7 @@ export type SwitchLanguageResult =
   | { ok: false; errorCode?: FrontendErrorCode };
 
 /** Which fields of a returned MeResponse a mutation is allowed to merge. */
-export type MeUpdateScope =
-  | { kind: "language" }
-  | { kind: "preferences" }
-  | { kind: "provider"; provider: ProviderId };
+export type MeUpdateScope = { kind: "language" } | { kind: "provider" };
 
 export interface AuthContextValue {
   me: MeResponse | null;
@@ -146,19 +142,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         updateMe((previous) => ({ ...previous, uiLanguage: next.uiLanguage }));
         return true;
       }
-      if (scope.kind === "preferences") {
-        updateMe((previous) => ({
-          ...previous,
-          preferredProvider: next.preferredProvider,
-          preferredModel: next.preferredModel,
-        }));
-        return true;
-      }
-      const providerStatus = next.providers[scope.provider];
+      const providerStatus = next.provider;
       if (!providerStatus) return false;
       updateMe((previous) => ({
         ...previous,
-        providers: { ...previous.providers, [scope.provider]: providerStatus },
+        provider: providerStatus,
       }));
       return true;
     },

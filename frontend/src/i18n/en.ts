@@ -14,19 +14,12 @@ export const en = {
     updateFailed: "Could not change the interface language.",
   },
   providers: {
-    openai: "OpenAI",
-    anthropic: "Anthropic",
-    deepseek: "DeepSeek",
-    unavailable: "unavailable",
-    unavailableOption: "{{provider}} ({{unavailable}})",
-    unavailableHint:
-      "No API key is configured for this provider. Add a key in Settings or choose another provider.",
-    settingsLink: "Go to Settings",
+    opencode: "OpenCode",
   },
   quota: {
     remaining: "Requests left: {{remaining}} of {{limit}}",
     exhaustedGuidance:
-      "You have reached the request limit. Add your own API key in Settings or switch to a provider with your own key. Cached results still work.",
+      "You have reached the request limit. Add your own OpenCode API key in Settings. Cached results still work.",
   },
   navigation: {
     label: "Main navigation",
@@ -85,8 +78,6 @@ export const en = {
       tooLong: "The file text is too long. The maximum is {{max}} characters.",
       readFailed: "Could not read the file.",
     },
-    providerLabel: "Provider",
-    modelLabel: "Model",
     outputLanguageLabel: "Output language",
     outputLanguageOverrideActive:
       "Override active: output will be in {{language}} regardless of the transcript language.",
@@ -96,9 +87,6 @@ export const en = {
       "The selected output language differs from the displayed result. Click Summarize to generate a new result in this language.",
     summarizeButton: "Summarize",
     summarizing: "Summarizing…",
-  },
-  preferences: {
-    updateFailed: "Could not save provider settings.",
   },
   result: {
     summaryHeading: "Meeting Summary",
@@ -113,17 +101,15 @@ export const en = {
   settings: {
     title: "Settings",
     profileHeading: "Profile",
-    defaultProviderLabel: "Default provider",
-    defaultModelLabel: "Default model",
-    keysHeading: "Provider API keys",
+    keysHeading: "OpenCode API key",
     keysNote:
-      "Your own key overrides the server key for that provider. Requests made with your own key are unlimited and are not counted against your quota. Keys are checked for format only and stored encrypted.",
-    modelsLabel: "Models: {{models}}",
+      "OpenCode is the only AI provider. Your own OpenCode API key overrides the server key. Requests made with your own key are unlimited and are not counted against your quota. The key is checked for format only and stored encrypted.",
+    modelLabel: "Model: {{model}}",
     keyStatusOwnMasked: "Own key: ••••{{last4}}",
     keyStatusOwnNoLast4: "Own key set",
     keyStatusServer: "Server key",
     keyStatusUnavailable: "Unavailable (no key)",
-    apiKeyLabel: "API key ({{provider}})",
+    apiKeyLabel: "OpenCode API key",
     apiKeyHelper: "Enter a new key to add or replace the current one.",
     apiKeyRequired: "Enter an API key.",
     apiKeyTooLong: "API key must be 512 characters or fewer.",
@@ -138,8 +124,6 @@ export const en = {
       EMPTY_INPUT: "Please enter the meeting transcript.",
       INPUT_TOO_LONG: "The transcript is too long. Please shorten it to the character limit.",
       INVALID_OUTPUT_LANGUAGE: "The selected output language is not supported.",
-      INVALID_PROVIDER: "The selected provider is not supported.",
-      INVALID_MODEL: "The selected model is not available for this provider.",
       UNSUPPORTED_MEDIA_TYPE: "The request format is not supported.",
       PAYLOAD_TOO_LARGE: "The request is too large. Please shorten the transcript.",
       UNAUTHENTICATED: "Your session has expired. Please log in again.",
@@ -148,7 +132,7 @@ export const en = {
       QUOTA_EXCEEDED: "You have reached the request limit.",
       AI_RATE_LIMITED: "The AI provider is rate-limiting requests. Please wait a moment and try again.",
       PROVIDER_KEY_MISSING:
-        "No API key is configured for this provider. Add your own key in Settings or choose another provider.",
+        "No OpenCode API key is configured. Add your own key in Settings.",
       AI_TIMEOUT: "The AI provider took too long to respond. Please try again.",
       AI_PROVIDER_ERROR: "The AI provider returned an error. Please try again.",
       AI_INVALID_RESPONSE: "The AI provider returned an invalid response. Please try again.",

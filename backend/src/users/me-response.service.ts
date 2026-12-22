@@ -1,12 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
   OUTPUT_LANGUAGES,
-  PROVIDERS,
-  isProviderId,
   isUiLanguage,
   type KeySource,
   type MeResponse,
-  type ProviderId,
   type ProviderStatus,
 } from "@meeting-summary/shared";
 import { eq } from "drizzle-orm";
@@ -20,8 +17,8 @@ import { ProviderRegistryService } from "../providers/registry.service";
 
 /**
  * Single builder for MeResponse; every auth/profile/provider-key endpoint uses
- * it so effective model, availability, usage, limits, and key metadata stay
- * consistent. Only keySource/available/userKeyLast4 are ever exposed.
+ * it so OpenCode availability, usage, limits, and key metadata stay consistent.
+ * Only keySource/available/userKeyLast4 are ever exposed.
  */
 @Injectable()
 export class MeResponseService {
@@ -39,37 +36,22 @@ export class MeResponseService {
       throw new AppError("UNAUTHENTICATED");
     }
 
-    const credentials = await this.credentials.listByUser(userId);
-    const credentialByProvider = new Map(credentials.map((row) => [row.provider, row]));
-
-    const preferredProvider: ProviderId = isProviderId(user.preferredProvider)
-      ? user.preferredProvider
-      : this.config.defaultProvider;
-    const providerModels = this.registry.getModels(preferredProvider);
-    const preferredModel =
-      user.preferredModel !== null && this.registry.isSupportedModel(preferredProvider, user.preferredModel)
-        ? user.preferredModel
-        : providerModels[0];
-
-    const providers = {} as Record<ProviderId, ProviderStatus>;
-    for (const provider of PROVIDERS) {
-      const credential = credentialByProvider.get(provider);
-      const models = this.registry.getModels(provider);
-      let keySource: KeySource = null;
-      if (credential) {
-        keySource = "user";
-      } else if (this.registry.getServerApiKey(provider) !== null) {
-        keySource = "server";
-      } else if (this.registry.isMockMode()) {
-        keySource = "server";
-      }
-      providers[provider] = {
-        available: keySource !== null,
-        keySource,
-        userKeyLast4: keySource === "user" ? (credential?.keyLast4 ?? null) : null,
-        models,
-      };
+    const credential = await this.credentials.findByUser(userId);
+    let keySource: KeySource = null;
+    if (credential) {
+      keySource = "user";
+    } else if (this.registry.getServerApiKey() !== null) {
+      keySource = "server";
+    } else if (this.registry.isMockMode()) {
+      keySource = "server";
     }
+
+    const provider: ProviderStatus = {
+      available: keySource !== null,
+      keySource,
+      userKeyLast4: keySource === "user" ? (credential?.keyLast4 ?? null) : null,
+      model: this.registry.getModel(),
+    };
 
     const uiLanguage = isUiLanguage(user.uiLanguage) ? user.uiLanguage : "en";
 
@@ -77,10 +59,7 @@ export class MeResponseService {
       id: user.id,
       username: user.username,
       uiLanguage,
-      preferredProvider,
-      preferredModel,
-      defaultProvider: this.config.defaultProvider,
-      providers,
+      provider,
       usage: {
         limit: user.requestLimit,
         used: user.requestsUsed,

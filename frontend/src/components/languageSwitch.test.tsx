@@ -7,6 +7,7 @@ import {
   errorResult,
   renderApp,
   resetI18n,
+  withProvider,
   type MockRouteResult,
 } from "../test/helpers";
 
@@ -129,66 +130,63 @@ describe("logged-in language switching", () => {
     expect(headerLanguage).toHaveValue("ru");
   });
 
-  it("merges concurrent language and provider responses without overwriting each other", async () => {
+  it("merges concurrent language and provider-key responses without overwriting each other", async () => {
     const user = userEvent.setup();
     const languageDeferred = deferred<MockRouteResult>();
     const providerDeferred = deferred<MockRouteResult>();
     renderApp({
       initialPath: "/settings",
-      me: createMe({ uiLanguage: "en", preferredProvider: "openai", preferredModel: "gpt-4o" }),
+      me: createMe({ uiLanguage: "en" }),
       handler: (request) => {
-        if (request.method !== "PATCH" || request.url !== "/api/users/me") return null;
-        const body = request.body as { uiLanguage?: string; preferredProvider?: string };
-        if (body.uiLanguage) return languageDeferred.promise;
-        if (body.preferredProvider) return providerDeferred.promise;
+        if (request.method === "PATCH" && request.url === "/api/users/me") {
+          return languageDeferred.promise;
+        }
+        if (request.method === "PUT" && request.url === "/api/users/me/provider-key") {
+          return providerDeferred.promise;
+        }
         return null;
       },
     });
     await screen.findByRole("heading", { name: "Settings" });
-    const providerSelect = screen.getByLabelText("Default provider") as HTMLSelectElement;
-    const modelSelect = screen.getByLabelText("Default model") as HTMLSelectElement;
+    const providerInput = screen.getByLabelText("OpenCode API key");
+    const saveButton = screen.getByRole("button", { name: "Save key" });
     const languageSelect = screen.getByLabelText("Interface language") as HTMLSelectElement;
 
-    await user.selectOptions(providerSelect, "deepseek");
+    fireEvent.change(providerInput, { target: { value: "sk-own-key-1234" } });
+    await user.click(saveButton);
     await user.selectOptions(languageSelect, "ru");
-    expect(providerSelect).toBeDisabled();
+    expect(providerInput).toBeDisabled();
     expect(languageSelect).toBeDisabled();
     expect(document.documentElement.lang).toBe("ru");
 
     // The provider response was built before the language PATCH: it must not
-    // revert the optimistic language or overwrite the newer provider response.
+    // revert the optimistic language.
     await act(async () => {
       providerDeferred.resolve({
         status: 200,
-        body: createMe({
-          uiLanguage: "en",
-          preferredProvider: "deepseek",
-          preferredModel: "deepseek-chat",
+        body: withProvider(createMe({ uiLanguage: "en" }), {
+          available: true,
+          keySource: "user",
+          userKeyLast4: "1234",
         }),
       });
     });
-    await waitFor(() => expect(providerSelect).toBeEnabled());
-    expect(providerSelect).toHaveValue("deepseek");
-    expect(modelSelect).toHaveValue("deepseek-chat");
+    await waitFor(() => expect(providerInput).toBeEnabled());
+    expect(screen.getByTestId("provider-status-opencode")).toHaveTextContent("••••1234");
     expect(languageSelect).toHaveValue("ru");
     expect(document.documentElement.lang).toBe("ru");
 
-    // The language response was built before the provider PATCH and still
-    // says openai; merging only the language field must preserve deepseek.
+    // The language response still says server key; merging only uiLanguage
+    // must preserve the newer user-key status.
     await act(async () => {
       languageDeferred.resolve({
         status: 200,
-        body: createMe({
-          uiLanguage: "ru",
-          preferredProvider: "openai",
-          preferredModel: "gpt-4o",
-        }),
+        body: createMe({ uiLanguage: "ru" }),
       });
     });
     await waitFor(() => expect(languageSelect).toBeEnabled());
     expect(languageSelect).toHaveValue("ru");
-    expect(providerSelect).toHaveValue("deepseek");
-    expect(modelSelect).toHaveValue("deepseek-chat");
+    expect(screen.getByTestId("provider-status-opencode")).toHaveTextContent("••••1234");
     expect(document.documentElement.lang).toBe("ru");
   });
 });

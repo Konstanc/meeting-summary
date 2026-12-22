@@ -80,12 +80,12 @@ function copyMigrationsFolderWithPending(): { folder: string; cleanup: () => voi
     idx: journal.entries.length,
     version: "7",
     when: Date.now(),
-    tag: "0001_pending",
+    tag: "0002_pending",
     breakpoints: true,
   });
   fs.writeFileSync(journalPath, JSON.stringify(journal, null, 2));
   fs.writeFileSync(
-    path.join(target, "0001_pending.sql"),
+    path.join(target, "0002_pending.sql"),
     'CREATE TABLE "pending_test_table" ("id" text PRIMARY KEY);\n--> statement-breakpoint\n',
   );
   return {
@@ -114,7 +114,7 @@ describe("Startup migration runner", () => {
     expect(await tableExists(db.url, "sessions")).toBe(true);
     expect(await tableExists(db.url, "provider_credentials")).toBe(true);
     expect(await tableExists(db.url, "summary_cache")).toBe(true);
-    expect(await countMigrations(db.url)).toBe(1);
+    expect(await countMigrations(db.url)).toBe(2);
 
     // Insert a marker row; second run must not reset/alter data or add migrations.
     const pool = new Pool({ connectionString: db.url });
@@ -126,7 +126,7 @@ describe("Startup migration runner", () => {
       await pool.end();
     }
     await runMigrations(db.url);
-    expect(await countMigrations(db.url)).toBe(1);
+    expect(await countMigrations(db.url)).toBe(2);
     const verifyPool = new Pool({ connectionString: db.url });
     try {
       const res = await verifyPool.query("SELECT username FROM users");
@@ -143,9 +143,9 @@ describe("Startup migration runner", () => {
     try {
       await runMigrations(db.url, { migrationsFolder: pending.folder });
       expect(await tableExists(db.url, "pending_test_table")).toBe(true);
-      expect(await countMigrations(db.url)).toBe(2);
+      expect(await countMigrations(db.url)).toBe(3);
       await runMigrations(db.url, { migrationsFolder: pending.folder });
-      expect(await countMigrations(db.url)).toBe(2);
+      expect(await countMigrations(db.url)).toBe(3);
     } finally {
       pending.cleanup();
     }
@@ -178,7 +178,7 @@ describe("Startup migration runner", () => {
       expect(firstSettled).toBe(true);
       expect(secondSettled).toBe(true);
       expect(await tableExists(db.url, "users")).toBe(true);
-      expect(await countMigrations(db.url)).toBe(1);
+      expect(await countMigrations(db.url)).toBe(2);
     } finally {
       await lockHolder.end();
     }

@@ -87,8 +87,6 @@ export class AuthService {
             username,
             passwordHash,
             uiLanguage,
-            preferredProvider: this.config.defaultProvider,
-            preferredModel: null,
             requestLimit: this.config.defaultRequestLimit,
             requestsUsed: 0,
           })

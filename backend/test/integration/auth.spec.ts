@@ -37,25 +37,19 @@ describe("Authentication and sessions", () => {
     expect(res.status).toBe(201);
     expect(res.body.username).toBe("alice");
     expect(res.body.uiLanguage).toBe("en");
-    expect(res.body.preferredProvider).toBe("openai");
-    expect(res.body.preferredModel).toBe("gpt-4o");
-    expect(res.body.defaultProvider).toBe("openai");
+    expect(res.body.provider).toEqual({
+      available: true,
+      keySource: "server",
+      userKeyLast4: null,
+      model: "kimi-k3",
+    });
+    expect(res.body.preferredProvider).toBeUndefined();
+    expect(res.body.preferredModel).toBeUndefined();
+    expect(res.body.providers).toBeUndefined();
     expect(res.body.usage).toEqual({ limit: 20, used: 0, remaining: 20 });
     expect(res.body.limits).toEqual({
       maxInputChars: 20000,
       outputLanguages: ["auto", "en", "ru"],
-    });
-    expect(res.body.providers.openai).toEqual({
-      available: true,
-      keySource: "server",
-      userKeyLast4: null,
-      models: ["gpt-4o", "gpt-4o-mini"],
-    });
-    expect(res.body.providers.anthropic).toEqual({
-      available: false,
-      keySource: null,
-      userKeyLast4: null,
-      models: ["claude-sonnet-4-5"],
     });
     expect(JSON.stringify(res.body)).not.toContain(PASSWORD);
     expect(res.body.passwordHash).toBeUndefined();
@@ -213,15 +207,13 @@ describe("Authentication and sessions", () => {
     const calls = [
       request(ctx.app.getHttpServer()).get("/api/auth/me"),
       request(ctx.app.getHttpServer()).patch("/api/users/me").send({ uiLanguage: "en" }),
-      request(ctx.app.getHttpServer()).put("/api/users/me/provider-keys/openai").send({ apiKey: "x" }),
+      request(ctx.app.getHttpServer()).put("/api/users/me/provider-key").send({ apiKey: "x" }),
       request(ctx.app.getHttpServer())
-        .delete("/api/users/me/provider-keys/openai")
+        .delete("/api/users/me/provider-key")
         .set("Content-Type", "application/json"),
       request(ctx.app.getHttpServer()).post("/api/summaries").send({
         text: "hello",
         outputLanguage: "auto",
-        provider: "openai",
-        model: "gpt-4o",
       }),
     ];
     for (const res of await Promise.all(calls)) {

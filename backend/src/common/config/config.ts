@@ -1,5 +1,3 @@
-import { PROVIDERS, type ProviderId } from "@meeting-summary/shared";
-
 export interface AppConfig {
   nodeEnv: string;
   isProduction: boolean;
@@ -7,9 +5,9 @@ export interface AppConfig {
   directUrl: string;
   sessionCookieSecure: boolean;
   encryptionKey: Buffer | null;
-  defaultProvider: ProviderId;
-  providerApiKeys: Record<ProviderId, string | null>;
-  providerModels: Record<ProviderId, string[]>;
+  opencodeApiKey: string | null;
+  opencodeModel: string;
+  opencodeBaseUrl: string;
   defaultRequestLimit: number;
   maxInputChars: number;
   cacheTtlHours: number;
@@ -25,23 +23,8 @@ export class ConfigError extends Error {
   }
 }
 
-const DEFAULT_MODELS: Record<ProviderId, string> = {
-  openai: "gpt-4o,gpt-4o-mini",
-  anthropic: "claude-sonnet-4-5",
-  deepseek: "deepseek-chat,deepseek-reasoner",
-};
-
-const KEY_ENV: Record<ProviderId, string> = {
-  openai: "OPENAI_API_KEY",
-  anthropic: "ANTHROPIC_API_KEY",
-  deepseek: "DEEPSEEK_API_KEY",
-};
-
-const MODELS_ENV: Record<ProviderId, string> = {
-  openai: "OPENAI_MODELS",
-  anthropic: "ANTHROPIC_MODELS",
-  deepseek: "DEEPSEEK_MODELS",
-};
+const DEFAULT_OPENCODE_BASE_URL = "https://opencode.ai/inference/go/openai/v1";
+const DEFAULT_OPENCODE_MODEL = "kimi-k3";
 
 function fail(message: string): never {
   throw new ConfigError(message);
@@ -113,20 +96,29 @@ function parsePositiveNumber(name: string, raw: string | undefined, defaultValue
   return parsed;
 }
 
-function parseModelList(name: string, raw: string | undefined, defaultRaw: string): string[] {
-  const source = raw === undefined ? defaultRaw : raw;
-  const models: string[] = [];
-  const seen = new Set<string>();
-  for (const part of source.split(",")) {
-    const model = part.trim();
-    if (!model || seen.has(model)) continue;
-    seen.add(model);
-    models.push(model);
+function parseHttpUrl(name: string, raw: string | undefined, defaultValue: string): string {
+  const value = raw === undefined ? defaultValue : raw.trim();
+  if (value === "") {
+    return fail(`${name} must be a valid http(s) URL`);
   }
-  if (models.length === 0) {
-    return fail(`${name} must contain at least one model`);
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    fail(`${name} must be a valid http(s) URL`);
   }
-  return models;
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    fail(`${name} must be an http(s) URL`);
+  }
+  return value.replace(/\/+$/, "");
+}
+
+function parseNonEmptyString(name: string, raw: string | undefined, defaultValue: string): string {
+  const value = raw === undefined ? defaultValue : raw.trim();
+  if (value === "") {
+    return fail(`${name} must be a non-empty string`);
+  }
+  return value;
 }
 
 function parseEncryptionKey(raw: string | undefined, isProduction: boolean): Buffer | null {
@@ -161,23 +153,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   );
   const encryptionKey = parseEncryptionKey(env.ENCRYPTION_KEY, isProduction);
 
-  const defaultProviderRaw = env.DEFAULT_PROVIDER === undefined ? "openai" : env.DEFAULT_PROVIDER.trim();
-  if (!(PROVIDERS as readonly string[]).includes(defaultProviderRaw)) {
-    fail(`DEFAULT_PROVIDER must be one of: ${PROVIDERS.join(", ")}`);
-  }
-  const defaultProvider = defaultProviderRaw as ProviderId;
-
-  const providerApiKeys = {} as Record<ProviderId, string | null>;
-  const providerModels = {} as Record<ProviderId, string[]>;
-  for (const provider of PROVIDERS) {
-    const keyValue = env[KEY_ENV[provider]];
-    providerApiKeys[provider] = keyValue === undefined || keyValue.trim() === "" ? null : keyValue.trim();
-    providerModels[provider] = parseModelList(
-      MODELS_ENV[provider],
-      env[MODELS_ENV[provider]],
-      DEFAULT_MODELS[provider],
-    );
-  }
+  const opencodeApiKeyRaw = env.OPENCODE_API_KEY;
+  const opencodeApiKey =
+    opencodeApiKeyRaw === undefined || opencodeApiKeyRaw.trim() === ""
+      ? null
+      : opencodeApiKeyRaw.trim();
+  const opencodeModel = parseNonEmptyString(
+    "OPENCODE_MODEL",
+    env.OPENCODE_MODEL,
+    DEFAULT_OPENCODE_MODEL,
+  );
+  const opencodeBaseUrl = parseHttpUrl(
+    "OPENCODE_BASE_URL",
+    env.OPENCODE_BASE_URL,
+    DEFAULT_OPENCODE_BASE_URL,
+  );
 
   const defaultRequestLimit = parseInteger("DEFAULT_REQUEST_LIMIT", env.DEFAULT_REQUEST_LIMIT, 20);
   if (defaultRequestLimit < 0) {
@@ -202,9 +192,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     directUrl,
     sessionCookieSecure,
     encryptionKey,
-    defaultProvider,
-    providerApiKeys,
-    providerModels,
+    opencodeApiKey,
+    opencodeModel,
+    opencodeBaseUrl,
     defaultRequestLimit,
     maxInputChars,
     cacheTtlHours,

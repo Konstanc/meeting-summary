@@ -21,7 +21,7 @@ A small web application where a registered user pastes (or uploads) a meeting tr
 1. A brief meeting summary.
 2. A list of tasks, with owners and deadlines **only when they were explicitly mentioned**.
 
-The server calls an AI provider (OpenAI, Anthropic, or DeepSeek — selectable by the user) and returns a structured, validated result. Results are cached per user, requests are quota-limited, and the UI is available in English and Russian.
+The server calls OpenCode's OpenAI-compatible API (the single fixed AI provider; users do not choose a provider or model) and returns a structured, validated result. Results are cached per user, requests are quota-limited, and the UI is available in English and Russian.
 
 ### 1.3 Goals
 
@@ -29,7 +29,7 @@ The server calls an AI provider (OpenAI, Anthropic, or DeepSeek — selectable b
 - Never invent owners or deadlines.
 - Work in the language of the transcript by default, with an explicit override.
 - Gate the main functionality behind registration/login.
-- Support all three AI providers named in the base spec; allow users to supply their own API keys.
+- Use OpenCode (through its OpenAI-compatible API) as the single fixed AI provider instead of the three providers named in the base spec, because the author cannot use the other provider subscriptions; allow users to supply their own OpenCode API key.
 - Avoid spending AI tokens on repeated identical requests via caching.
 - Show the user their remaining request quota and input-size usage.
 - Deploy to Vercel and run locally with clear, documented instructions.
@@ -56,8 +56,8 @@ The server calls an AI provider (OpenAI, Anthropic, or DeepSeek — selectable b
 | Summary result | Validated object `{ summary, tasks[] }` plus metadata. |
 | Source language | Language the transcript is written in. |
 | Output language | Language the summary/tasks must be written in (auto = source language, or explicit override). |
-| Default (server) key | Provider API key configured via server environment variables. |
-| User key | Provider API key supplied and stored by the user for their account. |
+| Default (server) key | OpenCode API key configured via server environment variables. |
+| User key | OpenCode API key supplied and stored by the user for their account. |
 | Quota | Per-user number of server-key summary generations allowed. |
 | Cache hit | Identical request already has a stored result for this user; no AI call and no quota consumed. |
 | UI language | Language of the interface (`en` or `ru`). |
@@ -71,8 +71,8 @@ These are binding decisions unless marked otherwise.
 - **Backend:** NestJS (TypeScript, Express adapter), REST API under `/api`.
 - **Frontend:** React (TypeScript) + Vite + TailwindCSS. Single-page application.
 - **Database:** PostgreSQL via **Drizzle ORM** (`drizzle-orm` + `drizzle-kit`, `pg` driver; works locally in Docker and on Vercel with Neon/Vercel Postgres). SQLite is **not** used because Vercel serverless filesystems are ephemeral.
-- **Shared types:** a `shared/` workspace package contains API request/response TypeScript types, error codes, and constants (providers, models, languages) used by both backend and frontend.
-- **Validation:** No validation library/DTO layer for our own API requests — the frontend and backend share TypeScript types and the server trusts well-typed requests from our client. Minimal manual runtime guards remain where required for security, abuse limits, or crash prevention (empty/too-long text, provider/model/output-language allowlists, credentials, profile enums, body size limit). AI provider output is parsed and validated with **Zod** schemas (optional Zod for provider HTTP responses too).
+- **Shared types:** a `shared/` workspace package contains API request/response TypeScript types, error codes, and constants (fixed AI provider, languages) used by both backend and frontend.
+- **Validation:** No validation library/DTO layer for our own API requests — the frontend and backend share TypeScript types and the server trusts well-typed requests from our client. Minimal manual runtime guards remain where required for security, abuse limits, or crash prevention (empty/too-long text, output-language allowlist, credentials, profile enums, body size limit). AI provider output is parsed and validated with **Zod** schemas (optional Zod for provider HTTP responses too).
 - **Auth:** Username + password. A username may be an email address, but there is no separate email validation, verification, or email-based login flow. Passwords hashed with bcrypt (cost ≥ 10). Sessions stored in the database, referenced by an opaque random token in an `HttpOnly` cookie.
 - **i18n (UI):** `react-i18next` (or a minimal typed dictionary — either is acceptable) with `en` and `ru` locales.
 - **Language detection:** Performed by the AI provider; the model returns `detectedLanguage` (ISO 639-1) in its JSON result. No local detection library.
@@ -89,8 +89,8 @@ These are binding decisions unless marked otherwise.
     src/
       db/                  # Drizzle schema, connection pool, startup migration runner
       auth/                # register, login, logout, session guard
-      users/               # profile, settings, provider keys, quota
-      providers/           # OpenAI / Anthropic / DeepSeek adapters, crypto
+      users/               # profile, settings, OpenCode key, quota
+      providers/           # OpenCode OpenAI-compatible adapter, crypto (fixed single provider)
       summaries/           # controller, service, prompt, parser, cache, quota
       common/              # errors, filters, config
     test/
@@ -119,7 +119,7 @@ Vercel deployment model: **one Vercel project** at the repository root.
 - Project settings: Framework Preset "Other" (explicit `buildCommand` / `outputDirectory`), Root Directory = repo root, Node 20+.
 - Because the SPA and API share one origin, there is no CORS configuration, no `VITE_API_BASE_URL`, no cross-project rewrite URL, and cookies work with `SameSite=Lax` without third-party-cookie issues.
 - Local development is unchanged: Vite dev proxy `/api` → `http://localhost:3000`, NestJS runs normally via `src/main.ts` (startup migration check also runs there).
-- Trade-off: all API routes share one function (shared cold start and `maxDuration`); the bundle must stay under Vercel function size limits (NestJS + Drizzle + 3 provider SDKs are well within limits). Running the migration check on cold starts adds at most a lightweight query when no migrations are pending.
+- Trade-off: all API routes share one function (shared cold start and `maxDuration`); the bundle must stay under Vercel function size limits (NestJS + Drizzle + one OpenAI-compatible client are well within limits). Running the migration check on cold starts adds at most a lightweight query when no migrations are pending.
 
 ---
 
@@ -175,38 +175,37 @@ Vercel deployment model: **one Vercel project** at the repository root.
 - **FR-LANG-6 (SHOULD)** Names, product names, and quoted identifiers from the transcript are preserved (not translated) in output. The prompt states this.
 - **FR-LANG-7 (MUST)** `detectedLanguage` from the model is normalized (trimmed, lowercased, primary subtag before `-`/`_`, accepted if 2–3 letters); if missing or unparseable it falls back to `"und"` without failing the request.
 
-### 4.4 AI Providers and User Credentials
+### 4.4 AI Provider (OpenCode) and User Credentials
 
-- **FR-AI-1 (MUST)** Supported providers: `openai`, `anthropic`, `deepseek`. All three are implemented with the real provider APIs and selectable in the UI.
-- **FR-AI-2 (MUST)** Provider adapter interface is uniform, e.g. `generateSummary({ systemPrompt, userPrompt, model, maxTokens, timeoutMs, apiKey }) → { text, usage }`. Provider-specific request/response handling lives only in adapters. Adding a provider must not require changes to summary business logic.
-- **FR-AI-3 (MUST)** Provider and model selection:
-  - The user selects both the **provider** and the **model** for the next request in the workspace. Changing the provider updates the model select to that provider's allowed models (defaulting to the provider's first/default model).
-  - Allowed models per provider are configured server-side via comma-separated env allowlists: `OPENAI_MODELS`, `ANTHROPIC_MODELS`, `DEEPSEEK_MODELS` (first entry is that provider's default model). Requests must use a model from the selected provider's allowlist; otherwise `400 INVALID_MODEL`.
-  - Selections are saved as the user's `preferredProvider` and `preferredModel` and restored on next visit. If a previously saved model is no longer in the allowlist, the server treats it as unset and falls back to the provider default without failing the request.
-  - The provider/model lists are exposed in `MeResponse` so the UI can render the selects; selected provider and model are returned in response metadata.
-  - Providers with no usable key (neither user key nor server key) are visually marked as unavailable and show a hint linking to Settings. The UI does **not** block submission: the server returns a cached result if one exists, otherwise it fails with `503 PROVIDER_KEY_MISSING` (cache lookup precedes key resolution; see FR-SUM-1).
-- **FR-AI-4 (MUST)** Key resolution for a request: use the user's own key for the selected provider if configured; otherwise the server default key for that provider; otherwise fail with `503 PROVIDER_KEY_MISSING` (localized message explaining how to fix: add key in Settings or choose another provider).
+- **FR-AI-1 (MUST)** The only supported AI provider is **OpenCode**, accessed through its OpenAI-compatible Chat Completions API. The provider and model are fixed server-side (`provider = "opencode"`; model from `OPENCODE_MODEL`; base URL from `OPENCODE_BASE_URL`). OpenCode is used instead of the three providers named in the base spec because the author cannot use the other provider subscriptions. There is **no provider or model selection** in the UI, profile, or summary request; the client cannot choose another provider or model.
+- **FR-AI-2 (MUST)** Provider adapter interface is uniform, e.g. `generateSummary({ systemPrompt, userPrompt, model, maxTokens, timeoutMs, apiKey }) → { text, usage }`. OpenAI-compatible request/response handling lives only in the `OpenCodeAdapter`. Summary business logic is provider-agnostic.
+- **FR-AI-3 (MUST)** Fixed model and availability:
+  - The model is configured once per deployment via `OPENCODE_MODEL` (trimmed, non-empty; default `kimi-k3`, a placeholder that operators may change). It is not user-selectable. There is no model allowlist or model picker.
+  - `POST /api/summaries` accepts only `{ text, outputLanguage }`; any legacy `provider`/`model` fields in the body are ignored and never used. The server always uses provider `opencode` and the configured model, and returns them in response metadata.
+  - `MeResponse.provider` exposes the read-only configured `model`, `available`, `keySource`, and `userKeyLast4`.
+  - If OpenCode has no usable key (neither user key, server key, nor mock synthetic key), uncached requests fail with `503 PROVIDER_KEY_MISSING` (cache lookup precedes key resolution; see FR-SUM-1). Cached results are still returned.
+- **FR-AI-4 (MUST)** Key resolution for a request: use the user's own OpenCode key if configured; otherwise the server default OpenCode key (`OPENCODE_API_KEY`); otherwise fail with `503 PROVIDER_KEY_MISSING` (`details: { provider: "opencode" }`).
   - The response metadata indicates `usedOwnKey: true/false`.
-- **FR-AI-5 (MUST)** Users can add, replace, and delete their own API key per provider on the Settings page.
+- **FR-AI-5 (MUST)** Users can add, replace, and delete their own single OpenCode API key on the Settings page.
   - Keys are validated for basic format (non-empty, trimmed, max 512 chars) and stored **encrypted at rest** using AES-256-GCM with a server secret `ENCRYPTION_KEY` (32-byte base64). Store IV and auth tag; never store plaintext.
-  - The API and UI never return the plaintext key. The only key metadata returned is inside the provider status in `MeResponse`: `keySource` (`"user"` when the user has a key for that provider), `available`, and `userKeyLast4` (the last 4 characters when the stored key length is ≥ 8; otherwise `null`).
-  - `PUT` and `DELETE` on the provider-key endpoints return the full updated `MeResponse`; there is no separate key-status response shape.
-  - Deleting a key removes the stored record. The UI shows whether a provider key is the server default, the user's own, or unavailable.
+  - The API and UI never return the plaintext key. The only key metadata returned is inside `MeResponse.provider`: `keySource` (`"user"` when the user has a key), `available`, and `userKeyLast4` (the last 4 characters when the stored key length is ≥ 8; otherwise `null`).
+  - `PUT /api/users/me/provider-key` with `{ apiKey }` and `DELETE /api/users/me/provider-key` return the full updated `MeResponse`; there is no separate key-status response shape.
+  - Deleting the key removes the stored record. The UI shows whether the OpenCode key is the server default, the user's own, or unavailable.
   - Keys are never logged, included in error messages, or sent to the frontend.
 - **FR-AI-6 (MUST)** If `ENCRYPTION_KEY` is missing/invalid, the server fails fast at startup in production (or refuses key-saving operations in development with a clear error).
-- **FR-AI-7 (MUST)** Default provider/model: the server has a default provider (`DEFAULT_PROVIDER`, default `openai`) and its first allowed model is the default model. A new user's `preferredProvider` is initialized to the server default, and `preferredModel` is stored unset (`null`), meaning "use the provider default"; `MeResponse` always exposes the effective allowlisted model (the provider default when unset). Each user can change both preferences.
-- **FR-AI-8 (SHOULD)** Local development and automated tests must work without real provider keys via an internal mock mode (`AI_MOCK_MODE=true`). In mock mode every provider call uses a deterministic mock adapter that returns valid JSON derived from the input. Key resolution still applies: an existing user key is used first; otherwise, if neither a user nor server key exists, the provider is treated as available via a synthetic server key. Synthetic-server-key calls consume quota like normal server-key calls, so cache and quota behavior remain exercisable. Mock mode is not a separate provider in the UI, and the server fails at startup if `AI_MOCK_MODE=true` with `NODE_ENV=production`.
+- **FR-AI-7 (MUST)** The server keeps a single fixed provider (`opencode`) and a single fixed model (`OPENCODE_MODEL`). `MeResponse.provider.model` always reports the configured model; there are no `preferredProvider`/`preferredModel` profile preferences and no default-provider setting.
+- **FR-AI-8 (SHOULD)** Local development and automated tests must work without a real OpenCode key via an internal mock mode (`AI_MOCK_MODE=true`). In mock mode every summary call uses a deterministic mock adapter that returns valid JSON derived from the input. Key resolution still applies: an existing user key is used first; otherwise, if neither a user nor server key exists, OpenCode is treated as available via a synthetic server key. Synthetic-server-key calls consume quota like normal server-key calls, so cache and quota behavior remain exercisable. Mock mode is not a separate provider in the UI, and the server fails at startup if `AI_MOCK_MODE=true` with `NODE_ENV=production`.
 
 ### 4.5 Summarization Processing and Output Contract
 
-- **FR-SUM-1 (MUST)** `POST /api/summaries` with `{ text, outputLanguage, provider, model }` orchestrates:
+- **FR-SUM-1 (MUST)** `POST /api/summaries` with `{ text, outputLanguage }` orchestrates:
   1. Authenticate session.
-  2. Apply minimal manual runtime guards: `text` non-empty after trim, `length <= MAX_INPUT_CHARS`, `outputLanguage` ∈ `{auto, en, ru}`, `provider` ∈ `{openai, anthropic, deepseek}`, `model` in that provider's allowlist. (No schema-validation library is used for our own API; see §3.)
+  2. Apply minimal manual runtime guards: `text` non-empty after trim, `length <= MAX_INPUT_CHARS`, `outputLanguage` ∈ `{auto, en, ru}`. The fixed provider `opencode` and configured model come from server registry/config, not from the request. (No schema-validation library is used for our own API; see §3.)
   3. Build prompt output-language instruction: for `auto`, instruct the model to write in the transcript's language and report `detectedLanguage`; for `en`/`ru`, instruct that output language and still report the transcript's `detectedLanguage`. No local detection happens before the AI call.
   4. Compute cache key (§4.7) and look up cache for this user. On hit: return cached result with `meta.cached = true`, `meta.usedOwnKey = false` (or the caller's key source is irrelevant on hit — use `false`), no quota change, no AI call.
-  5. Determine key source (user key vs server key; in mock mode, a synthetic server key is used when neither exists — FR-AI-8). If none → error (`PROVIDER_KEY_MISSING`).
+  5. Determine key source (user OpenCode key vs server OpenCode key; in mock mode, a synthetic server key is used when neither exists — FR-AI-8). If none → error (`PROVIDER_KEY_MISSING`).
   6. If using a server key, atomically reserve one quota unit (`requests_used < request_limit`) via transaction; if none left → `429 QUOTA_EXCEEDED` (include limit/used/remaining info). If using the user's own key, no quota is reserved.
-  7. Make exactly **one** provider call to the selected adapter with the selected model, prompt (§7), and timeout (`AI_TIMEOUT_MS`, default 30,000 ms; see FR-ERR-5).
+  7. Make exactly **one** OpenCode provider call with the configured model, prompt (§7), and timeout (`AI_TIMEOUT_MS`, default 30,000 ms; see FR-ERR-5).
   8. On provider failure/timeout → release reserved quota, return a mapped error; do not cache or retry automatically.
   9. Extract text content from the provider response, strip optional Markdown code fences, parse JSON, validate with the Zod schema strictly (§4.5 FR-SUM-3).
      - On invalid output (malformed JSON, schema failure, missing `tasks`, empty `summary`): release reserved quota, return `AI_INVALID_RESPONSE`; do not retry automatically and do not cache. The user may retry manually from the UI.
@@ -223,8 +222,8 @@ Vercel deployment model: **one Vercel project** at the repository root.
       { "title": "Check the form", "owner": "Boris", "deadline": null }
     ],
     "meta": {
-      "provider": "openai",
-      "model": "gpt-4o",
+      "provider": "opencode",
+      "model": "kimi-k3",
       "outputLanguage": "auto",
       "detectedLanguage": "en",
       "cached": false,
@@ -263,8 +262,8 @@ Vercel deployment model: **one Vercel project** at the repository root.
   - Does not consume: cache hits; failed requests (provider error, timeout, invalid output, validation errors); requests using the **user's own key** (documented in UI: own key = unlimited, not counted).
 - **FR-Q-3 (MUST)** Concurrency safety: quota reservation uses an atomic DB operation/transaction (`UPDATE ... WHERE requests_used < request_limit` or equivalent) so parallel requests cannot exceed the limit. Failed generations refund the reserved unit atomically.
 - **FR-Q-4 (MUST)** Quota is visible in the UI at all times on the workspace and settings pages: e.g. "Requests left: 19 of 20" (localized). It updates immediately after each response (from `meta.requestsRemaining` and `/auth/me`); on `429 QUOTA_EXCEEDED` it shows 0 remaining.
-- **FR-Q-5 (MUST)** When quota is exhausted (0 remaining and no own key for the selected provider):
-  - The UI clearly explains the limit is reached and suggests adding an own API key in Settings (or switching to a provider for which the user has a key).
+- **FR-Q-5 (MUST)** When quota is exhausted (0 remaining and no own OpenCode key):
+  - The UI clearly explains the limit is reached and suggests adding an own OpenCode API key in Settings.
   - The UI does **not** block submission. A cached result is still returned without quota use (cache lookup precedes quota reservation; FR-CACHE-6). Any request that would make a server-key AI call fails with `429 QUOTA_EXCEEDED`; no AI call occurs.
 - **FR-Q-6 (SHOULD)** Admin/env mechanism to reset/increase a user's limit is not required in UI; direct DB update is acceptable for v1 and documented as a limitation.
 
@@ -275,8 +274,8 @@ Vercel deployment model: **one Vercel project** at the repository root.
   - `userId`
   - normalized input text: trim + normalize line endings to `\n` (no other normalization)
   - requested output language value: `auto`, `en`, or `ru` (not the AI-detected source language, since it is unknown before generation)
-  - provider
-  - model name
+  - fixed provider `opencode`
+  - fixed configured model name (`OPENCODE_MODEL`)
   - prompt version constant (e.g. `PROMPT_VERSION = "v1"`)
   Changing any of these is a cache miss. The cached record stores `outputLanguage` (requested), `provider`, `model`, and `detectedLanguage` (returned from cache on hit).
 - **FR-CACHE-3 (MUST)** Cache is persistent (DB table), scoped per user (privacy: users never receive another user's cached result), and has TTL `CACHE_TTL_HOURS`, default **720 h (30 days)**. Expired entries are treated as cache misses and deleted lazily when looked up.
@@ -293,10 +292,10 @@ Vercel deployment model: **one Vercel project** at the repository root.
   ```
   The frontend maps known `error.code` values to localized messages in the current UI language. Unknown codes fall back to a generic localized error.
 - **FR-ERR-2 (MUST)** Error codes (minimum set):
-  - `VALIDATION_ERROR` (basic field errors in `details`), `EMPTY_INPUT`, `INPUT_TOO_LONG`, `INVALID_OUTPUT_LANGUAGE`, `INVALID_PROVIDER`, `INVALID_MODEL`, `UNSUPPORTED_MEDIA_TYPE` (415, non-JSON state-changing request)
+  - `VALIDATION_ERROR` (basic field errors in `details`), `EMPTY_INPUT`, `INPUT_TOO_LONG`, `INVALID_OUTPUT_LANGUAGE`, `UNSUPPORTED_MEDIA_TYPE` (415, non-JSON state-changing request)
   - `UNAUTHENTICATED` (401), `INVALID_CREDENTIALS` (401), `USERNAME_TAKEN` (409)
   - `QUOTA_EXCEEDED` (429, details `{ limit, used, remaining: 0 }`)
-  - `PROVIDER_KEY_MISSING` (503, details `{ provider }`)
+  - `PROVIDER_KEY_MISSING` (503, details `{ provider: "opencode" }`)
   - `AI_TIMEOUT` (504), `AI_PROVIDER_ERROR` (502, sanitized), `AI_INVALID_RESPONSE` (502, single provider call returned invalid output; no automatic retry), `AI_RATE_LIMITED` (429, mapped from provider) — provider messages are sanitized, never leak keys.
   - `PAYLOAD_TOO_LARGE` (413)
   - `INTERNAL_ERROR` (500) — generic; details logged server-side without secrets or full transcripts.
@@ -312,10 +311,9 @@ Vercel deployment model: **one Vercel project** at the repository root.
   - On login, the stored profile language is applied, overriding browser detection.
   - Browser storage (`localStorage`) may only cache an explicit language choice on logged-out pages and serve as a first-visit hint; it must never override the logged-in user's saved setting. See §8 for rationale.
 - **FR-UI-3 (MUST)** Default UI language detection for a first-time visitor with no saved pre-auth choice: inspect `navigator.languages` in order, falling back to `[navigator.language]` if `navigator.languages` is empty. Use the first entry whose primary subtag (text before `-` or `_`, case-insensitive; e.g. `en-US`, `ru-RU`) is `en` or `ru`; if none matches, use `en`. On logged-out pages, selecting a language applies immediately and caches that explicit choice in `localStorage`. On registration, the language currently selected on the registration page is stored on the new user record: an explicit pre-auth choice takes precedence over browser detection; otherwise the browser-detected default is used.
-- **FR-UI-4 (MUST)** `PATCH /api/users/me` accepts `{ uiLanguage?: "en" | "ru", preferredProvider?: "openai" | "anthropic" | "deepseek", preferredModel?: string }`.
-  - An invalid `uiLanguage` or `preferredProvider` returns `400 VALIDATION_ERROR` with the offending field in `details`; a `preferredModel` not in the effective provider's allowlist returns `400 INVALID_MODEL`.
-  - If `preferredProvider` is supplied without `preferredModel`, the stored model preference is reset to unset (`null`), meaning the new provider's default model. If `preferredModel` is supplied, it is validated against the supplied provider when present, otherwise against the user's current provider.
-  - `GET /api/auth/me` returns the profile including `uiLanguage`, `preferredProvider`, and the effective `preferredModel` (always an allowlisted model string; the provider default when the stored preference is unset or no longer allowed).
+- **FR-UI-4 (MUST)** `PATCH /api/users/me` accepts `{ uiLanguage?: "en" | "ru" }`.
+  - An invalid `uiLanguage` returns `400 VALIDATION_ERROR` with the offending field in `details`. Unknown fields, including removed provider/model preferences, are ignored.
+  - `GET /api/auth/me` returns the profile including `uiLanguage` and the fixed read-only `provider` status (including configured `model`); there are no provider/model preferences.
 - **FR-UI-5 (MUST)** `<html lang>` attribute updates with the UI language. Dates/numbers inside UI copy are simple and non-locale-critical; server-returned task text is displayed as-is.
 
 ### 4.10 Design and UX
@@ -325,8 +323,8 @@ Vercel deployment model: **one Vercel project** at the repository root.
 - **FR-UX-3 (MUST)** Pages/routes:
   - `/login` — "Username" + password form, link to register, language toggle.
   - `/register` — "Username" + password form (optional confirm password), helper text stating that 3–254 non-whitespace characters are allowed and an email address may be used as the username, link to login, language toggle.
-  - `/` — workspace: header (app name, username, quota, UI language selector, Settings link, Logout), input card (textarea, counter, upload control, output language select [Auto / English / Russian], provider select, model select, Summarize button), result area (loading/error/summary/tasks/detected language).
-  - `/settings` — profile info, UI language, default provider and model, per-provider own API key management (add/replace/delete, status: own/server/none, masked last4), link back to workspace and logout.
+  - `/` — workspace: header (app name, username, quota, UI language selector, Settings link, Logout), input card (textarea, counter, upload control, output language select [Auto / English / Russian], Summarize button), result area (loading/error/summary/tasks/detected language). No provider or model control is shown.
+  - `/settings` — profile info, UI language, single OpenCode API key management (add/replace/delete, read-only configured model, status: own/server/none, masked last4), link back to workspace and logout.
 - **FR-UX-4 (SHOULD)** First visit to workspace shows no example auto-filled; an optional short helper placeholder describes what to paste. (Placeholder examples must not be counted as text.)
 
 ---
@@ -341,10 +339,10 @@ All endpoints are under `/api`. JSON in/out.
 | POST | `/api/auth/login` | no | `{ username, password }` (same username rules) | `200` sets cookie, returns `MeResponse` |
 | POST | `/api/auth/logout` | yes (optional) | — | `204`, clears cookie |
 | GET | `/api/auth/me` | yes | — | `200 MeResponse` |
-| PATCH | `/api/users/me` | yes | `{ uiLanguage?, preferredProvider?, preferredModel? }` | `200 MeResponse` |
-| PUT | `/api/users/me/provider-keys/:provider` | yes | `{ apiKey }` | `200 MeResponse` |
-| DELETE | `/api/users/me/provider-keys/:provider` | yes | — | `200 MeResponse` |
-| POST | `/api/summaries` | yes | `{ text, outputLanguage, provider, model }` | `200 SummaryResponse` |
+| PATCH | `/api/users/me` | yes | `{ uiLanguage? }` | `200 MeResponse` |
+| PUT | `/api/users/me/provider-key` | yes | `{ apiKey }` | `200 MeResponse` |
+| DELETE | `/api/users/me/provider-key` | yes | — | `200 MeResponse` |
+| POST | `/api/summaries` | yes | `{ text, outputLanguage }` | `200 SummaryResponse` |
 | GET | `/api/health` | no | — | `200 { status: "ok" }` |
 
 `MeResponse`:
@@ -353,13 +351,11 @@ All endpoints are under `/api`. JSON in/out.
   "id": "uuid",
   "username": "alice",
   "uiLanguage": "en",
-  "preferredProvider": "openai",
-  "preferredModel": "gpt-4o",
-  "defaultProvider": "openai",
-  "providers": {
-    "openai": { "available": true, "keySource": "server", "userKeyLast4": null, "models": ["gpt-4o", "gpt-4o-mini"] },
-    "anthropic": { "available": false, "keySource": null, "userKeyLast4": null, "models": ["claude-sonnet-4-5"] },
-    "deepseek": { "available": true, "keySource": "user", "userKeyLast4": "9f2c", "models": ["deepseek-chat"] }
+  "provider": {
+    "available": true,
+    "keySource": "server",
+    "userKeyLast4": null,
+    "model": "kimi-k3"
   },
   "usage": { "limit": 20, "used": 1, "remaining": 19 },
   "limits": { "maxInputChars": 20000, "outputLanguages": ["auto", "en", "ru"] }
@@ -369,11 +365,11 @@ All endpoints are under `/api`. JSON in/out.
 
 Notes:
 - `GET /api/auth/me` is called on app boot to restore session; 401 → unauthenticated state.
-- `preferredModel` in `MeResponse` is always the effective allowlisted model: the stored preference when valid, otherwise the selected provider's default model. `preferredProvider` is always one of the three providers.
-- `PATCH /api/users/me` follows the partial-update rules in FR-UI-4: changing `preferredProvider` without `preferredModel` resets the stored model preference to unset; a supplied model is validated against the effective provider.
-- Provider key endpoints validate `:provider` ∈ `{openai, anthropic, deepseek}`; invalid → `400 INVALID_PROVIDER`. Both `PUT` and `DELETE` return the full updated `MeResponse`; key metadata is exposed only as `providers[provider].keySource`, `available`, and `userKeyLast4`.
-- When the server default key for a provider is absent and the user has none, `available=false`, `keySource=null`. With `AI_MOCK_MODE=true`, a provider with no configured key is reported as available with `keySource="server"` because the synthetic mock key is used (FR-AI-8).
-- Provider `models` lists come from the `*_MODELS` env allowlists; the first entry is the default model.
+- `MeResponse.provider` is the single fixed OpenCode provider: `model` is always the server-configured `OPENCODE_MODEL` (read-only); `available`, `keySource`, and `userKeyLast4` describe key availability. There are no `preferredProvider`/`preferredModel`/`defaultProvider`/`providers` fields.
+- `PATCH /api/users/me` accepts only `uiLanguage`; unknown fields are ignored.
+- Provider key endpoints are `/api/users/me/provider-key` (PUT with `{ apiKey }`, DELETE). Both return the full updated `MeResponse`; key metadata is exposed only as `provider.keySource`, `available`, and `userKeyLast4`.
+- When the server OpenCode key is absent and the user has none, `available=false`, `keySource=null`. With `AI_MOCK_MODE=true`, OpenCode is reported as available with `keySource="server"` because the synthetic mock key is used (FR-AI-8).
+- `MeResponse.provider.model` comes from `OPENCODE_MODEL`.
 - Cookie-based auth; frontend fetch wrapper uses `credentials: "include"` (same-origin via proxy) and `Content-Type: application/json` for state-changing requests.
 
 ---
@@ -390,8 +386,6 @@ export const users = pgTable("users", {
   username: text("username").notNull().unique(), // normalized lowercase username (may be an email address)
   passwordHash: text("password_hash").notNull(),
   uiLanguage: text("ui_language").notNull().default("en"),                 // "en" | "ru"
-  preferredProvider: text("preferred_provider").notNull().default("openai"),
-  preferredModel: text("preferred_model"),                                 // null -> provider default; MeResponse returns effective model
   requestLimit: integer("request_limit").notNull().default(20),
   requestsUsed: integer("requests_used").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -409,7 +403,7 @@ export const sessions = pgTable("sessions", {
 export const providerCredentials = pgTable("provider_credentials", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  provider: text("provider").notNull(), // openai | anthropic | deepseek
+  provider: text("provider").notNull(), // always "opencode" (single fixed provider)
   keyCipher: text("key_cipher").notNull(), // base64 ciphertext
   keyIv: text("key_iv").notNull(),         // base64 12-byte IV
   keyTag: text("key_tag").notNull(),       // base64 auth tag
@@ -449,7 +443,7 @@ export const summaryCache = pgTable("summary_cache", {
 ### 7.1 Investigation Conclusions
 
 **Should instructions be in the request language or one universal language?**
-One **English** system prompt for all requests. English instructions are followed reliably by OpenAI, Anthropic, and DeepSeek; the target output language is passed as a parameter and the model writes the result in that language. Maintaining translated prompts for arbitrary languages is error-prone and unnecessary. The system prompt explicitly requires all output fields to be in the target language while preserving proper names.
+One **English** system prompt for all requests. English instructions are followed reliably by OpenCode's models; the target output language is passed as a parameter and the model writes the result in that language. Maintaining translated prompts for arbitrary languages is error-prone and unnecessary. The system prompt explicitly requires all output fields to be in the target language while preserving proper names.
 
 **Should there be options affecting the prompt?**
 For v1, the only prompt-affecting option is the **output language override** (`auto` = match transcript; `en` = English; `ru` = Russian). The summary length/format and task extraction rules stay fixed for consistent behavior and simpler caching. Suggested future prompt options (out of scope, mention in README): summary length/detail level (brief vs detailed), tasks-only / decisions-only modes, custom user instructions/glossary, meeting-type templates (standup, client call, retro), language style/tone, additional output language overrides. Do not implement these in v1.
@@ -509,7 +503,7 @@ User message:
 ```
 (If the transcript legitimately contains `</transcript>`, neutralize it, e.g. escape the closing tag or wrap the transcript with a random boundary; document the chosen approach. Minimum: delimiters + instruction to ignore embedded instructions.)
 
-Generation parameters: low temperature (0.0–0.2), max output tokens sufficient for a summary + up to 50 tasks (at least 4000), provider JSON mode where supported (OpenAI `response_format: json_object`; DeepSeek JSON output mode; Anthropic via prompt + strict parsing). Response text extraction handles content blocks.
+Generation parameters: low temperature (0.1), max output tokens sufficient for a summary + up to 50 tasks (at least 4000), OpenAI-compatible JSON mode (`response_format: { type: "json_object" }`) through the OpenCode OpenAI-compatible Chat Completions API. Response text extraction handles the chat message content field.
 
 Invalid output: each request makes one provider call (see FR-SUM-1 and FR-ERR-5). If the response cannot be parsed/validated by the Zod schema, return `AI_INVALID_RESPONSE`; do not retry automatically and do not use a separate repair prompt. If the user clicks Retry, the same prompt is sent again through the normal submit path.
 
@@ -537,14 +531,10 @@ Backend (`.env` locally; Vercel Project → Settings → Environment Variables):
 | `DATABASE_URL` | yes | — | PostgreSQL connection string for runtime queries (use pooled URL on Vercel) |
 | `DIRECT_URL` | Vercel + pooled DB | falls back to `DATABASE_URL` | Direct (non-pooled) connection string used by the startup migration runner (advisory lock/migrations); needed with Neon/pgbouncer |
 | `SESSION_COOKIE_SECURE` / `NODE_ENV` | no | `NODE_ENV=production` → Secure | Cookie security behavior |
-| `ENCRYPTION_KEY` | yes (prod) | — | Base64-encoded 32-byte key for AES-256-GCM encryption of user provider keys |
-| `DEFAULT_PROVIDER` | no | `openai` | Initial provider for new users |
-| `OPENAI_API_KEY` | if server usage of OpenAI | — | Server default OpenAI key |
-| `ANTHROPIC_API_KEY` | no | — | Server default Anthropic key |
-| `DEEPSEEK_API_KEY` | no | — | Server default DeepSeek key |
-| `OPENAI_MODELS` | no | documented examples, e.g. `gpt-4o,gpt-4o-mini` | Comma-separated allowed OpenAI models shown in the UI model picker; first entry is the default |
-| `ANTHROPIC_MODELS` | no | documented examples, e.g. `claude-sonnet-4-5` | Allowed Anthropic models; first entry is the default |
-| `DEEPSEEK_MODELS` | no | documented examples, e.g. `deepseek-chat,deepseek-reasoner` | Allowed DeepSeek models; first entry is the default |
+| `ENCRYPTION_KEY` | yes (prod) | — | Base64-encoded 32-byte key for AES-256-GCM encryption of the user OpenCode key |
+| `OPENCODE_API_KEY` | for server-key generation | — | Server OpenCode API key. `AI_MOCK_MODE=true` can stand in locally; never logged |
+| `OPENCODE_MODEL` | no | `kimi-k3` (placeholder example) | Fixed model sent to the OpenAI-compatible endpoint; not user-selectable. Set to a model available to the configured key(s) |
+| `OPENCODE_BASE_URL` | no | `https://opencode.ai/inference/go/openai/v1` | Fixed OpenCode OpenAI-compatible API base URL (Go endpoint by default; set to `https://opencode.ai/inference/openai/v1` for Console pay-as-you-go or another compatible endpoint) |
 | `DEFAULT_REQUEST_LIMIT` | no | `20` | Quota for newly registered users (provisional — to be reviewed, see §14) |
 | `MAX_INPUT_CHARS` | no | `20000` | Max transcript length (JavaScript string `.length`) |
 | `CACHE_TTL_HOURS` | no | `720` | Cache TTL in hours (30 days) |
@@ -554,8 +544,8 @@ Backend (`.env` locally; Vercel Project → Settings → Environment Variables):
 
 Frontend: no build-time API URL variable is needed. The SPA always calls the relative path `/api`; locally Vite's dev server proxies `/api` to `http://localhost:3000`; on Vercel the SPA and API share the same origin.
 
-- Config is validated at startup (fail fast with a clear message if required vars missing, `ENCRYPTION_KEY` is not 32 bytes, or `AI_MOCK_MODE=true` with `NODE_ENV=production`).
-- The example model IDs in the table are placeholders and may become unavailable or stop being frontier models. Deployments must set `*_MODELS` to models currently offered by the provider and accessible to the configured key(s); the README documents this.
+- Config is validated at startup (fail fast with a clear message if required vars missing, `ENCRYPTION_KEY` is not 32 bytes, `OPENCODE_MODEL`/`OPENCODE_BASE_URL` are invalid, or `AI_MOCK_MODE=true` with `NODE_ENV=production`).
+- OpenCode is used as the single provider because the author cannot use the other provider subscriptions from the base spec. The default `OPENCODE_MODEL` (`kimi-k3`) is an example and may become unavailable; operators must set it to a model currently available to their OpenCode key and compatible with the OpenAI-compatible endpoint. The default base URL targets the OpenCode Go endpoint because the author has that subscription; override `OPENCODE_BASE_URL` if using a different OpenCode plan/endpoint.
 - Backend `.env.example` must be committed; real `.env` files are gitignored. The frontend needs no env file.
 
 ---
@@ -563,11 +553,11 @@ Frontend: no build-time API URL variable is needed. The SPA always calls the rel
 ## 10. Security, Privacy, and Non-Functional Requirements
 
 - **SEC-1 (MUST)** Passwords hashed with bcrypt (cost ≥ 10). Never returned, never logged.
-- **SEC-2 (MUST)** User provider keys encrypted at rest (AES-256-GCM), never returned, never logged, masked in UI/API.
+- **SEC-2 (MUST)** User OpenCode key encrypted at rest (AES-256-GCM), never returned, never logged, masked in UI/API.
 - **SEC-3 (MUST)** No transcript content in logs; logs sanitize provider error bodies (may include request ids, status codes, token usage only). Full prompt/response logging is opt-in dev-only and off by default.
 - **SEC-4 (MUST)** React escapes all rendered transcript/result content; no `dangerouslySetInnerHTML`. Task/list text rendered as text nodes.
 - **SEC-5 (MUST)** Generic auth errors; state-changing requests require JSON (FR-AUTH-7). Cookies `HttpOnly`, `Secure` in prod, `SameSite=Lax`; logout revokes session in DB. Login and registration are not rate-limited in v1 (documented limitation).
-- **SEC-6 (MUST)** Request body size limit and input length limit enforced server-side. Even though the server trusts the shared request types from our own client, it still enforces empty/length checks, provider/model/output-language allowlists, and auth boundaries so malformed or direct API calls cannot corrupt state or trigger unbounded AI spend.
+- **SEC-6 (MUST)** Request body size limit and input length limit enforced server-side. Even though the server trusts the shared request types from our own client, it still enforces empty/length checks, output-language allowlist, fixed server-side provider/model, and auth boundaries so malformed or direct API calls cannot corrupt state or trigger unbounded AI spend.
 - **SEC-7 (MUST)** Secrets come only from env; `.env*` ignored except `.env.example`.
 - **SEC-8 (MUST)** Each summary request makes at most one AI provider call; there is no automatic retry loop (FR-ERR-5). Manual user retries are separate authenticated requests subject to normal quota and cache rules.
 - **NFR-1 (MUST)** Responsive, accessible UI (see FR-UX).
@@ -582,19 +572,19 @@ Frontend: no build-time API URL variable is needed. The SPA always calls the rel
 ## 11. Testing Requirements
 
 - **TEST-1 (MUST)** Backend unit tests:
-  - Manual input guards (empty, whitespace, exact limit, limit+1, invalid language/provider/model allowlist).
+  - Manual input guards (empty, whitespace, exact limit, limit+1, invalid language; legacy provider/model body fields ignored).
   - Prompt builder (auto vs `en` vs `ru` language instruction, detectedLanguage rule, grounding/delimiter rules) and prompt version.
   - AI response parser/Zod schema (valid, fenced JSON, malformed, missing tasks, null/empty owner/deadline normalization, detectedLanguage normalization and `und` fallback).
   - Single provider call and invalid output: exactly one provider invocation per request; malformed or schema-invalid output → `AI_INVALID_RESPONSE`, quota refunded, not cached, no automatic second call; provider error/timeout is likewise not retried.
   - Provider registry/key resolution (user key → server key → missing; own-key quota bypass; `usedOwnKey`); mock mode (synthetic server key when no key is configured, provider reported available, quota consumed, startup rejected with `NODE_ENV=production`).
   - Encryption round-trip; decryption failure handled.
   - Quota atomic reserve/refund, concurrency (parallel requests cannot exceed limit), cached hits don't consume, failures refund; cache hit is still served when quota is 0 or the provider has no usable key.
-  - Cache key stability/sensitivity (text, requested output language, provider, model, userId, prompt version) and 30-day TTL/expiry.
+  - Cache key stability/sensitivity (text, requested output language, fixed provider, configured model, userId, prompt version) and 30-day TTL/expiry.
   - Cache write conflict handling: insert-or-ignore on `(userId, cacheKey)` does not error when an entry already exists; the first entry is retained and both concurrent requests can return their validated results.
-  - Provider-key endpoints return the full updated `MeResponse`; key metadata is limited to `keySource`, `available`, and `userKeyLast4` (plaintext never returned).
+  - Provider-key endpoints (`PUT`/`DELETE /api/users/me/provider-key`) return the full updated `MeResponse`; key metadata is limited to `keySource`, `available`, and `userKeyLast4` (plaintext never returned).
   - Error mapping (timeout, provider error, upstream rate limit, invalid response).
   - Auth: register/login/logout/me, password hashing, usernames including email-shaped usernames (case-insensitive uniqueness/login, normalization, non-whitespace and 3–254 length rules), session expiry, unauthorized access.
-  - Profile updates: invalid `uiLanguage`/`preferredProvider` → `VALIDATION_ERROR`; provider change without model resets the stored model preference to unset; supplied model is validated against the effective provider (new provider when both are sent); `MeResponse` returns the effective allowlisted model, falling back when a stored model is no longer allowlisted.
+  - Profile updates: invalid `uiLanguage` → `VALIDATION_ERROR`; removed provider/model preference fields are ignored; `MeResponse.provider.model` reports the configured fixed model; no `preferredProvider`/`preferredModel`/`providers` fields exist.
   - Startup migration runner: idempotent no-op when current, applies pending migration, advisory lock serializes concurrent starts (can be integration-tested).
 - **TEST-2 (MUST)** Backend integration/e2e tests with real test PostgreSQL (or transaction-isolated DB) and mocked AI adapter: full auth + summarize + cache + quota flow over HTTP; cookie handling; JSON-only mutation enforcement; single provider call with no automatic retry on invalid output; manual Retry path; cache hit while quota is 0 or provider is unavailable.
 - **TEST-3 (MUST)** Frontend component tests (Vitest + Testing Library, mocked API):
@@ -602,15 +592,15 @@ Frontend: no build-time API URL variable is needed. The SPA always calls the rel
   - Character counter updates; submit disabled over limit; message shown.
   - `.txt`/`.md` upload populates textarea; wrong extension/oversized/too-long file shows error and preserves text.
   - Output language select offers exactly Auto/English/Russian, defaults to auto; override sent in request.
-  - Provider and model selectors: model options change with provider, default model selected, choices persisted via PATCH and sent in request.
+  - No provider or model selectors exist; the summarize request sends only trimmed text and output language; the server always uses fixed provider `opencode` and `OPENCODE_MODEL` even if legacy provider/model body fields are sent.
   - Loading state shown and button disabled during request.
   - Result renders summary + tasks; owner/deadline only when present; empty tasks shows explicit message; cached badge; detected language shown from metadata.
   - Error shows localized message + Retry calls the normal submit path with current form values and preserves text; after editing following an error, Retry sends the edited values; previous result stays visible with "previous" marker on failure of a new request.
   - Quota display updates and reflects remaining/limit; at 0, guidance is shown, submission is not blocked, and a cache hit or `QUOTA_EXCEEDED` response is handled.
-  - Unavailable provider is marked with a Settings hint but submission is not blocked; a cache hit is rendered or `PROVIDER_KEY_MISSING` is shown.
+  - OpenCode key availability: Settings shows server/user/unavailable status; a cache hit is rendered or `PROVIDER_KEY_MISSING` is shown with guidance; there is no provider switch control.
   - UI language switch changes visible strings, persists via PATCH, updates `<html lang>`; browser language default detection uses the first supported (`en`/`ru`) entry in `navigator.languages` and falls back to `en` (e.g. `de-DE` then `ru-RU` → `ru`); an explicit pre-auth choice overrides browser detection when registering.
   - Auth forms validation and API error display (username; email-shaped usernames accepted, non-whitespace 3–254 characters); redirect behavior for protected routes.
-  - Settings page provider key add/replace/delete with masked status; default provider/model settings.
+  - Settings page OpenCode API key add/replace/delete with masked status; no provider/model preference controls.
 - **TEST-4 (SHOULD)** Playwright E2E happy path (register → summarize with mock AI → result → cache hit → quota decrement visible → logout), plus auth redirect and error/retry. Optional if time-constrained, but recommended.
 - **TEST-5 (MUST)** `npm test` (root) runs all unit/component tests and backend integration tests. Tests must not require real AI keys or network access.
 - **TEST-6 (MUST)** CI-friendly: tests produce deterministic results; DB test setup (including migrations) documented. (A GitHub Actions workflow is optional/SHOULD.)
@@ -627,10 +617,10 @@ Frontend: no build-time API URL variable is needed. The SPA always calls the rel
   3. Prerequisites (Node ≥ 20, npm, Docker or local PostgreSQL).
   4. Full environment variable table (required/optional/defaults), plus `.env.example` reference, how to generate `ENCRYPTION_KEY`.
   5. **Local setup and run** step-by-step: clone, install, start Postgres (`docker compose up -d`), configure env, run/generate Drizzle migrations (startup auto-applies them; `drizzle-kit generate` creates new ones), start backend and frontend (or single root command), URLs/ports, local mock mode instructions, how to run tests.
-  6. **Vercel deployment** detailed step-by-step for a single project: provision Postgres (Neon/Vercel Postgres) and obtain pooled `DATABASE_URL` + direct `DIRECT_URL`; import the repository into Vercel (Root Directory = repo root, Framework Preset = Other); set all environment variables; build command (frontend build only — no manual migration step), output directory `frontend/dist`, function `maxDuration` and `includeFiles` for `backend/drizzle/**` migration SQL; explain `vercel.json` rewrites (`/api/*` → `api/index.ts`, SPA fallback → `/index.html`) with the example file; explain the automatic startup migration check (advisory lock, idempotent, DDL permissions/cold-start caveat); deploy and smoke-test (health, register/login, summarize with mock and real key, model/provider selection, auto/EN/RU output including detected language, cache, quota, language switch, user provider key, SPA deep-link reload on `/settings`).
-  7. **Technical decisions** (stack choice, PostgreSQL/Drizzle and automatic startup migrations, serverless constraints, single-project Vercel deployment and same-origin cookies, DB sessions, username policy — email-shaped usernames allowed without verification, JSON-only mutations + `SameSite=Lax` CSRF posture with no Origin check, shared TypeScript types + trust model with manual guards and Zod for AI output, AI-reported language detection, prompt language rationale, UI language storage rationale, quota semantics, cache key/TTL and concurrent-write handling, provider keys encryption and MeResponse-only key metadata, model allowlists/picker, mock mode).
+  6. **Vercel deployment** detailed step-by-step for a single project: provision Postgres (Neon/Vercel Postgres) and obtain pooled `DATABASE_URL` + direct `DIRECT_URL`; import the repository into Vercel (Root Directory = repo root, Framework Preset = Other); set all environment variables; build command (frontend build only — no manual migration step), output directory `frontend/dist`, function `maxDuration` and `includeFiles` for `backend/drizzle/**` migration SQL; explain `vercel.json` rewrites (`/api/*` → `api/index.ts`, SPA fallback → `/index.html`) with the example file; explain the automatic startup migration check (advisory lock, idempotent, DDL permissions/cold-start caveat); deploy and smoke-test (health, register/login, summarize with mock and real OpenCode Go key, auto/EN/RU output including detected language, cache, quota, language switch, user OpenCode key in Settings, SPA deep-link reload on `/settings`).
+  7. **Technical decisions** (stack choice, PostgreSQL/Drizzle and automatic startup migrations, serverless constraints, single-project Vercel deployment and same-origin cookies, DB sessions, username policy — email-shaped usernames allowed without verification, JSON-only mutations + `SameSite=Lax` CSRF posture with no Origin check, shared TypeScript types + trust model with manual guards and Zod for AI output, AI-reported language detection, prompt language rationale, UI language storage rationale, quota semantics, cache key/TTL and concurrent-write handling, OpenCode key encryption and MeResponse-only key metadata, fixed OpenCode provider/model via env, mock mode).
   8. **Prompt design** explanation: universal English prompt, output-language instruction, grounding rules, AI-reported detected language, one provider call with no automatic retry on invalid output (manual Retry), example, investigation conclusions and suggested prompt options.
-  9. **Limitations** of current version (e.g. no saved history, no password reset/email verification, no login/registration rate limiting or brute-force protection, single-server-key pool, no streaming, Vercel timeout limits, no automatic retry on invalid provider output so the user must retry manually, AI-reported language detection accuracy/fallback `und`, concurrent duplicate misses, no cross-user cache, no admin UI, provider key validation is format-only, API request validation relies on shared types + limited manual guards, automatic migrations need DDL privileges and may add cold-start latency, provisional 20-request quota, etc.).
+  9. **Limitations** of current version (e.g. no saved history, no password reset/email verification, no login/registration rate limiting or brute-force protection, single-server-key pool, no streaming, Vercel timeout limits, no automatic retry on invalid provider output so the user must retry manually, AI-reported language detection accuracy/fallback `und`, concurrent duplicate misses, no cross-user cache, no admin UI, OpenCode key validation is format-only, API request validation relies on shared types + limited manual guards, automatic migrations need DDL privileges and may add cold-start latency, provisional 20-request quota, etc.).
   10. **Out of scope / next steps**: prioritized suggestions for what could/should be implemented next (login/registration rate limiting and abuse protection, password reset + email verification/OAuth, saved summary history & search, streaming output, teams/sharing, prompt customization options, billing/quota tiers and quota calibration, audio transcription, file formats, admin dashboard, observability/analytics, cross-user deduplicated cache with privacy controls, richer output language overrides and UI languages, export to Markdown/PDF, refresh/regenerate cached result, request validation library if API becomes public, accessibility audit).
   11. Testing instructions and test structure.
 - **DOC-3 (MUST)** `spec/` documents retained; README links to them.
@@ -648,19 +638,19 @@ Frontend: no build-time API URL variable is needed. The SPA always calls the rel
 6. Typing updates character usage `used / 20,000`; exceeding 20,000 disables submit and shows message; server rejects over-limit with `400 INPUT_TOO_LONG`.
 7. Uploading a `.txt` or `.md` file populates the field (content counted); invalid extension, binary, oversized file, or content over limit shows a localized error and leaves existing text intact.
 8. Output language select offers exactly Auto/English/Russian; base-spec English example produces English result with `meta.detectedLanguage = "en"` and the detected language displayed after the result; a Russian transcript with Auto produces a Russian result (detected language `ru`); choosing English override for a Russian transcript produces English output with detected language `ru`.
-9. Provider and model selectors offer OpenAI, Anthropic, DeepSeek and the allowed models from env per provider (first = default); model options update when provider changes; choices persist across reload (changing provider without choosing a model resets to that provider's default; a removed saved model falls back to the default); each provider works when a corresponding key exists (user or server). With no key and no cache entry, the provider is marked unavailable with a Settings hint, submission is still allowed, and the server returns a clear `503 PROVIDER_KEY_MISSING`; if a cached result exists, it is returned. A model outside the allowlist returns `400 INVALID_MODEL`.
-10. Adding a user API key in Settings stores it encrypted, shows masked last4, uses it for requests (`usedOwnKey: true`), does not consume quota; deleting it falls back to server key. Both `PUT` and `DELETE` return the full updated `MeResponse`, with key metadata limited to `keySource` and `userKeyLast4` (and `available`); plaintext is never returned.
+9. No provider or model selectors are shown in the workspace or Settings. The app always uses the fixed OpenCode provider through its OpenAI-compatible endpoint with the server-configured `OPENCODE_MODEL`. With no server/user OpenCode key and no cache entry, an uncached request returns a clear `503 PROVIDER_KEY_MISSING` (`details.provider = "opencode"`); a cached result is still returned. Legacy `provider`/`model` fields in a summary request are ignored, and `POST /api/summaries` accepts only `{ text, outputLanguage }`.
+10. Adding a user OpenCode API key in Settings stores it encrypted, shows masked last4, uses it for requests (`usedOwnKey: true`), does not consume quota; deleting it falls back to the server key. Both `PUT` and `DELETE /api/users/me/provider-key` return the full updated `MeResponse`, with key metadata limited to `keySource` and `userKeyLast4` (and `available`); plaintext is never returned.
 11. Loading indicator is shown during request; submit disabled; no double submission.
 12. Base-spec example returns a summary mentioning Friday's release and two tasks (Anya — mockup, Boris — form) with **no** deadlines; owner omitted when not mentioned; deadline included only if explicitly stated for that task.
 13. Meeting with no tasks shows the explicit localized "no tasks" message.
-14. Identical request repeated returns `cached: true`, no provider call (verifiable in mock/logs), no quota change; changing text, requested output language (auto/en/ru), provider, model, or user misses cache; cached result returns stored detectedLanguage; cache persists across backend restart and entries expire after 30 days TTL. Two concurrent identical misses both succeed and leave a single cache entry (insert-or-ignore, first write wins).
+14. Identical request repeated returns `cached: true`, no provider call (verifiable in mock/logs), no quota change; changing text, requested output language (auto/en/ru), user, configured model (`OPENCODE_MODEL`), or prompt version misses cache; cached result returns stored detectedLanguage; cache persists across backend restart and entries expire after 30 days TTL. Two concurrent identical misses both succeed and leave a single cache entry (insert-or-ignore, first write wins).
 15. Quota displays remaining count; each successful server-key generation decrements by 1; failure does not decrement; own-key and cache hits do not decrement; reaching 0 shows clear guidance, a cached request still returns its result, and a non-cached server-key request returns `429 QUOTA_EXCEEDED` without an AI call; adding own key allows further requests.
-16. Provider error/timeout/invalid output: each request makes exactly one provider call with no automatic retry; on failure, UI shows a clear localized error and Retry, textarea text preserved, previous result remains visible marked as previous, quota not consumed, nothing cached; Retry calls the normal submit path with current form values and succeeds when the provider recovers. Editing a field after an error and clicking Retry sends the edited values.
+16. OpenCode error/timeout/invalid output: each request makes exactly one OpenCode call with no automatic retry; on failure, UI shows a clear localized error and Retry, textarea text preserved, previous result remains visible marked as previous, quota not consumed, nothing cached; Retry calls the normal submit path with current form values and succeeds when OpenCode recovers. Editing a field after an error and clicking Retry sends the edited values.
 17. UI switches EN↔RU everywhere instantly; persists to profile across reload/new browser login; new users default to the first supported (`en`/`ru`) language in `navigator.languages` (fallback `en`; e.g. `de-DE`, `ru-RU` → `ru`) unless they explicitly switched language on a logged-out page before registering, in which case the explicit pre-auth choice is stored.
 18. Settings and workspace render acceptably on mobile viewport (360 px) and are keyboard accessible.
 19. All tests described in §11 pass offline with mocked AI.
 20. README contains all sections in §12, including detailed local and Vercel instructions, limitations, and future suggestions.
-21. No secrets, passwords, API keys, or transcript text appear in server logs or error responses; database stores user provider keys encrypted only.
+21. No secrets, passwords, OpenCode API keys, or transcript text appear in server logs or error responses; database stores user OpenCode keys encrypted only.
 22. Vercel deployment (following README) builds SPA and the single NestJS serverless function in one project; `/api/*` routes reach Nest with original URLs, SPA deep links (`/login`, `/settings`) resolve to `index.html` on reload; cookies work; Drizzle migration SQL is bundled and the startup migration check applies pending migrations idempotently under advisory lock; platform constraints documented.
 
 ---
@@ -680,11 +670,11 @@ Frontend: no build-time API URL variable is needed. The SPA always calls the rel
 | Auth rate limiting | No login/registration rate limiter in v1 | Kept scope small; documented limitation and next step. |
 | Quota default | 20 requests per user (`DEFAULT_REQUEST_LIMIT`), **provisional — investigate and revisit after launch** | Configurable; default could change once real token costs/usage are measured. |
 | Quota semantics | Consumes only successful non-cached **server-key** generations; errors/cache/user-key do not consume; atomic reserve + refund | Token-cost protection without penalizing cache or user's own tokens. |
-| User own keys | AES-256-GCM encrypted; masked last4; per provider; format-only validation; overrides server key; `PUT`/`DELETE` return the full `MeResponse` and expose only `keySource`/`available`/`userKeyLast4` | Meets "use own credentials instead of default" with one response shape. |
-| Providers & models | All 3 providers; env allowlists `*_MODELS` (first = default; example IDs must be replaced with current models); UI has provider **and model** pickers; preferences saved (`preferredProvider`, `preferredModel`, unset = provider default); changing provider without a model resets to its default; request allows only allowlisted models | User-selected model requirement; avoids arbitrary model strings from clients. |
+| User own keys | Single OpenCode API key; AES-256-GCM encrypted; masked last4; format-only validation; overrides server OpenCode key; `PUT`/`DELETE /api/users/me/provider-key` return full `MeResponse` and expose only `keySource`/`available`/`userKeyLast4` | Meets "use own credentials instead of default" with one response shape; no provider choice. |
+| Provider & model | OpenCode only, accessed via its OpenAI-compatible Chat Completions API (`OPENCODE_BASE_URL`, default Go endpoint); fixed low temperature, `max_tokens`, JSON mode; fixed model via `OPENCODE_MODEL`; no UI/API provider or model selection | OpenCode is used instead of the three base-spec providers because the author cannot use the other provider subscriptions; other subscriptions cannot be used. |
 | Mock AI | Env-only `AI_MOCK_MODE` for dev/CI/tests; deterministic adapter; missing keys fall back to a synthetic server key and consume quota; startup fails if `true` with `NODE_ENV=production` | Enables full flow testing (including cache/quota) without keys; not a separate UI provider. |
 | Cache scope | Per user, DB-persisted | Privacy (no cross-user leakage), survives serverless restarts. |
-| Cache TTL & key | TTL 30 days (`CACHE_TTL_HOURS=720`); key = userId + normalized text + requested output language (auto/en/ru) + provider + model + prompt version; own-key requests read/write cache too | 30-day freshness chosen; detected language is AI-reported so not available before lookup — requested language is in the key and detectedLanguage is stored/returned. |
+| Cache TTL & key | TTL 30 days (`CACHE_TTL_HOURS=720`); key = userId + normalized text + requested output language (auto/en/ru) + fixed provider `opencode` + configured model + prompt version; own-key requests read/write cache too | 30-day freshness chosen; detected language is AI-reported so not available before lookup — requested language is in the key and detectedLanguage is stored/returned. |
 | Concurrent cache writes | Insert-or-ignore on `(userId, cacheKey)`; first write wins, later duplicate write is ignored, both requests return their own validated results | Avoids unique-key errors after concurrent identical misses without overwriting a valid entry. |
 | Input limit | 20,000 characters measured by JavaScript string `.length` (UTF-16 code units) on raw text; pre-submit counter; upload `.txt`/`.md`, client-side read, 256 KB raw cap, replaces textarea | Fits typical transcripts; prevents huge payloads/tokens; metric is explicit and consistent on client and server. |
 | Output language | Auto (match transcript) + overrides **English and Russian only**; AI reports `detectedLanguage`; no local detection library; detected language shown after result | Chosen scope; `auto` works for any transcript language. |
@@ -705,4 +695,4 @@ Frontend: no build-time API URL variable is needed. The SPA always calls the rel
 5. Vercel plan supports function duration configured for AI timeout; otherwise lower `AI_TIMEOUT_MS` and document.
 6. Usernames are case-insensitive for login/uniqueness; an email address may be used as a username without verification or special handling.
 7. Running migrations automatically on every serverless cold start (with advisory lock) is acceptable; the DB role has DDL privileges.
-8. Allowed model lists per provider are maintained via environment variables (no UI for admins to add models in v1).
+8. The single fixed OpenCode model is maintained via `OPENCODE_MODEL` (no UI for admins to change models in v1).

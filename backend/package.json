@@ -14,7 +14,6 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.32.1",
     "@meeting-summary/shared": "1.0.0",
     "@nestjs/common": "^10.4.15",
     "@nestjs/core": "^10.4.15",

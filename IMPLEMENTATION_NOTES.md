@@ -12,13 +12,8 @@ The code, scripts, and deployment runbook are implemented, but the following pla
 
 ## 2. Real AI provider calls not executed
 
-- No real OpenAI, Anthropic, or DeepSeek API calls were made; tests use injected fake SDK clients and the queue-driven stub adapter. Provider adapters are implemented with official SDKs and explicit `maxRetries: 0`, abort/timeout handling, response extraction, and sanitized error mapping, verified by unit tests with fake clients.
-- **Model-capability mapping assumptions** (documented in README section 7.13):
-  - OpenAI model names matching `^(o1|o3|o4|gpt-5)` are sent `max_completion_tokens` and no temperature/JSON-mode parameter; other OpenAI-compatible chat models use `temperature: 0.1`, `max_tokens: 4096`, `response_format: { type: "json_object" }`.
-  - `deepseek-reasoner` is sent only `max_tokens` (no temperature, no JSON mode), relying on prompt instructions + strict parser; `deepseek-chat` uses JSON mode + 0.1 temperature.
-  - Anthropic uses prompt instructions + strict parsing, `max_tokens: 4096`, `temperature: 0.1`.
-  - Operators must ensure configured `*_MODELS` allowlists contain models compatible with these options; adjust the adapter capability map if a chosen model rejects one of these parameters.
-- Default example model IDs (`gpt-4o`, `gpt-4o-mini`, `claude-sonnet-4-5`, `deepseek-chat`, `deepseek-reasoner`) are spec examples/placeholders and may need replacing for current provider catalogs.
+- No real OpenCode API calls were made; tests use injected fake SDK clients and the queue-driven stub adapter. The app uses only OpenCode's OpenAI-compatible Chat Completions API (because the author cannot use the other OpenAI/Anthropic/DeepSeek subscriptions) with the official `openai` SDK pointed at `OPENCODE_BASE_URL` (Go endpoint `https://opencode.ai/inference/go/openai/v1` by default), explicit `maxRetries: 0`, abort/timeout handling, `User-Agent: meeting-summary/1.0` plus per-call `x-opencode-session` headers, response extraction, and sanitized error mapping, verified by unit tests with fake clients and the generic stub adapter.
+- **Request-option assumption (documented in README section 7.13):** the OpenCode adapter sends standard OpenAI-compatible chat options — `model: OPENCODE_MODEL`, `temperature: 0.1`, `max_tokens: 4096`, `response_format: { type: "json_object" }`. Operators must set `OPENCODE_MODEL` to a model available to their OpenCode key/plan and compatible with these options (the default `kimi-k3` and Go base URL are placeholders matching the author's Go subscription; override `OPENCODE_MODEL`/`OPENCODE_BASE_URL` for another endpoint).
 
 ## 3. Manual accessibility / responsive checks
 
@@ -54,7 +49,7 @@ An independent spec review was run after implementation; all must-fix and should
 
 - Passwords are now SHA-256 pre-hashed before bcrypt so the full 8–72 character password is bound to the hash and bcrypt's 72-byte truncation cannot accept suffixes or shortened multibyte passwords; unit and integration regressions added.
 - Frontend profile/key mutation responses merge only the fields they own and are ignored across session epochs; API client 401 notifications are epoch-guarded, and a new `express` dependency was declared explicitly in `backend/package.json`/lockfile.
-- Provider/model preference, language switch, and transcript upload errors are linked via `aria-describedby` (and `aria-invalid` where applicable).
+- Language switch, OpenCode key, and transcript upload errors are linked via `aria-describedby` (and `aria-invalid` where applicable).
 - The log-privacy integration test now spies before register/duplicate-register/key PUT+DELETE/login/summarize/logout and asserts passwords, API keys, session tokens, and transcript sentinels never appear.
 - README password/bcrypt notes updated.
 
@@ -65,5 +60,5 @@ An independent spec review was run after implementation; all must-fix and should
 - **Parser tolerance:** balanced `{...}` scanning accepts plain/fenced/prose-wrapped JSON and rejects top-level array wrappers (`[...]`), per plan decision 3. A candidate object located inside an unclosed `[` bracket is skipped.
 - **Error details shape:** `VALIDATION_ERROR` includes `details: { fields: [...] }`; quota and provider-key codes include the required `details` objects. The spec only mandates field names be present, not a specific key, so this shape is a documented choice.
 - **Logout:** bodyless `POST /api/auth/logout` still requires `Content-Type: application/json` (returns 204 even without a session cookie); the frontend always sends it.
-- **Model option mapping:** the exact OpenAI reasoning-family prefix list and DeepSeek reasoner special case are heuristics; verify against the live provider if you allowlist those families.
+- **OpenCode adapter request options:** the adapter sends standard OpenAI-compatible chat options (`temperature: 0.1`, `max_tokens: 4096`, `response_format: { type: "json_object" }`) plus `User-Agent`/`x-opencode-session` headers; verify against the live OpenCode endpoint/model if you change `OPENCODE_MODEL`/`OPENCODE_BASE_URL`.
 - **Provisional quota:** the default of 20 remains provisional; README flags recalibration after measuring real token costs and documents direct SQL for adjusting existing users (no admin UI, by design).

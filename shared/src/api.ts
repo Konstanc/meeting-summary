@@ -7,7 +7,8 @@ export interface ProviderStatus {
   available: boolean;
   keySource: KeySource;
   userKeyLast4: string | null;
-  models: string[];
+  /** Fixed server-configured model sent to the OpenCode OpenAI-compatible endpoint. */
+  model: string;
 }
 
 export interface UsageInfo {
@@ -25,10 +26,7 @@ export interface MeResponse {
   id: string;
   username: string;
   uiLanguage: UiLanguage;
-  preferredProvider: ProviderId;
-  preferredModel: string;
-  defaultProvider: ProviderId;
-  providers: Record<ProviderId, ProviderStatus>;
+  provider: ProviderStatus;
   usage: UsageInfo;
   limits: LimitsInfo;
 }
@@ -46,8 +44,6 @@ export interface LoginRequest {
 
 export interface UpdateProfileRequest {
   uiLanguage?: UiLanguage;
-  preferredProvider?: ProviderId;
-  preferredModel?: string;
 }
 
 export interface PutProviderKeyRequest {
@@ -57,8 +53,6 @@ export interface PutProviderKeyRequest {
 export interface SummarizeRequest {
   text: string;
   outputLanguage: OutputLanguage;
-  provider: ProviderId;
-  model: string;
 }
 
 export interface SummaryTask {

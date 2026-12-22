@@ -29,9 +29,9 @@ describe("HTTP plumbing (error envelope, JSON-only mutations, body limits)", () 
 
   it.each([
     ["POST", "/api/auth/login"],
-    ["PUT", "/api/users/me/provider-keys/openai"],
+    ["PUT", "/api/users/me/provider-key"],
     ["PATCH", "/api/users/me"],
-    ["DELETE", "/api/users/me/provider-keys/openai"],
+    ["DELETE", "/api/users/me/provider-key"],
   ])("rejects non-JSON %s %s with 415 UNSUPPORTED_MEDIA_TYPE", async (method, path) => {
     const res = await (request(ctx.app.getHttpServer()) as unknown as {
       [key: string]: (p: string) => request.Test;

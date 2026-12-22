@@ -27,7 +27,7 @@ interface MockPayload {
 /**
  * Deterministic, offline mock adapter used when AI_MOCK_MODE=true. Derives its
  * output only from the prompt text; never performs network I/O. It is not a
- * selectable UI provider.
+ * selectable provider in the UI.
  */
 export class MockProviderAdapter implements SummaryProviderAdapter {
   async generateSummary(input: GenerateSummaryInput): Promise<GenerateSummaryResult> {

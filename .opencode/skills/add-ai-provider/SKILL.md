@@ -5,6 +5,8 @@ description: Use when adding a new AI provider or materially changing provider a
 
 # Add or change an AI provider
 
+> Current spec revision: the app has a single fixed OpenCode OpenAI-compatible provider (`opencode`, no provider/model selection) because the author cannot use other subscriptions. Re-adding a provider requires an explicit spec/plan amendment first.
+
 Read `AGENTS.md`, `docs/implementation-plan.md` §5.3/§6.3, `spec/meeting-summary.spec.md` §4.4 and §7, and load `summary-pipeline-guardrails`. The spec's uniform adapter rule is binding: adding a provider must not require changes to summary business logic.
 
 ## Checklist

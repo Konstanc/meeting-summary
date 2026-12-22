@@ -1,5 +1,5 @@
 import { loadConfig, ConfigError } from "../../src/common/config/config";
-import { ENCRYPTION_KEY_BASE64, ENCRYPTION_KEY_BYTES } from "./test-fixtures";
+import { ENCRYPTION_KEY_BASE64, ENCRYPTION_KEY_BYTES, TEST_OPENCODE_BASE_URL, TEST_OPENCODE_MODEL } from "./test-fixtures";
 
 const DATABASE_URL = "postgres://user:pass@localhost:5432/meeting_summary";
 
@@ -41,13 +41,9 @@ describe("loadConfig — defaults", () => {
     expect(config.directUrl).toBe(DATABASE_URL);
     expect(config.sessionCookieSecure).toBe(false);
     expect(config.encryptionKey).toBeNull();
-    expect(config.defaultProvider).toBe("openai");
-    expect(config.providerApiKeys).toEqual({ openai: null, anthropic: null, deepseek: null });
-    expect(config.providerModels).toEqual({
-      openai: ["gpt-4o", "gpt-4o-mini"],
-      anthropic: ["claude-sonnet-4-5"],
-      deepseek: ["deepseek-chat", "deepseek-reasoner"],
-    });
+    expect(config.opencodeApiKey).toBeNull();
+    expect(config.opencodeModel).toBe(TEST_OPENCODE_MODEL);
+    expect(config.opencodeBaseUrl).toBe(TEST_OPENCODE_BASE_URL);
     expect(config.defaultRequestLimit).toBe(20);
     expect(config.maxInputChars).toBe(20000);
     expect(config.cacheTtlHours).toBe(720);
@@ -71,13 +67,9 @@ describe("loadConfig — environment parsing", () => {
       NODE_ENV: "production",
       SESSION_COOKIE_SECURE: "false",
       ENCRYPTION_KEY: ENCRYPTION_KEY_BASE64,
-      DEFAULT_PROVIDER: " deepseek ",
-      OPENAI_API_KEY: "  sk-openai-secret  ",
-      ANTHROPIC_API_KEY: "   ",
-      DEEPSEEK_API_KEY: "sk-deepseek-secret",
-      OPENAI_MODELS: "gpt-4o, gpt-4o-mini ,gpt-4o, , gpt-4.1 ",
-      ANTHROPIC_MODELS: "claude-b, claude-a, claude-b",
-      DEEPSEEK_MODELS: " deepseek-chat , deepseek-reasoner ",
+      OPENCODE_API_KEY: "  sk-opencode-secret  ",
+      OPENCODE_MODEL: "  glm-5.3  ",
+      OPENCODE_BASE_URL: "  https://opencode.ai/inference/openai/v1/  ",
       DEFAULT_REQUEST_LIMIT: "0",
       MAX_INPUT_CHARS: "1234",
       CACHE_TTL_HOURS: "1.5",
@@ -93,22 +85,18 @@ describe("loadConfig — environment parsing", () => {
     expect(config.sessionCookieSecure).toBe(false);
     expect(config.encryptionKey).not.toBeNull();
     expect(config.encryptionKey?.equals(ENCRYPTION_KEY_BYTES)).toBe(true);
-    expect(config.defaultProvider).toBe("deepseek");
-    expect(config.providerApiKeys).toEqual({
-      openai: "sk-openai-secret",
-      anthropic: null,
-      deepseek: "sk-deepseek-secret",
-    });
-    expect(config.providerModels).toEqual({
-      openai: ["gpt-4o", "gpt-4o-mini", "gpt-4.1"],
-      anthropic: ["claude-b", "claude-a"],
-      deepseek: ["deepseek-chat", "deepseek-reasoner"],
-    });
+    expect(config.opencodeApiKey).toBe("sk-opencode-secret");
+    expect(config.opencodeModel).toBe("glm-5.3");
+    expect(config.opencodeBaseUrl).toBe("https://opencode.ai/inference/openai/v1");
     expect(config.defaultRequestLimit).toBe(0);
     expect(config.maxInputChars).toBe(1234);
     expect(config.cacheTtlHours).toBe(1.5);
     expect(config.aiTimeoutMs).toBe(2500);
     expect(config.port).toBe(8080);
+  });
+
+  it("treats blank OPENCODE_API_KEY as absent", () => {
+    expect(loadConfig(baseEnv({ OPENCODE_API_KEY: "   " })).opencodeApiKey).toBeNull();
   });
 
   it("recognizes production only for the exact trimmed lowercase value", () => {
@@ -166,28 +154,18 @@ describe("loadConfig — environment parsing", () => {
     expectConfigError(baseEnv({ DIRECT_URL: "postgres://user:direstsecret@/db" }), "DIRECT_URL", "direstsecret");
   });
 
-  it("rejects unsupported DEFAULT_PROVIDER values", () => {
-    expectConfigError(baseEnv({ DEFAULT_PROVIDER: "gemini" }), "DEFAULT_PROVIDER");
-    expectConfigError(baseEnv({ DEFAULT_PROVIDER: "" }), "DEFAULT_PROVIDER");
-    expectConfigError(baseEnv({ DEFAULT_PROVIDER: "OpenAI" }), "DEFAULT_PROVIDER");
-    expect(loadConfig(baseEnv({ DEFAULT_PROVIDER: " anthropic " })).defaultProvider).toBe("anthropic");
-  });
+  it("validates the fixed OpenCode model and base URL", () => {
+    expectConfigError(baseEnv({ OPENCODE_MODEL: "" }), "OPENCODE_MODEL");
+    expectConfigError(baseEnv({ OPENCODE_MODEL: "   " }), "OPENCODE_MODEL");
+    expect(loadConfig(baseEnv({ OPENCODE_MODEL: "  glm-5.3  " })).opencodeModel).toBe("glm-5.3");
 
-  it("validates model lists as trimmed, deduped, ordered, non-empty allowlists", () => {
-    const config = loadConfig(
-      baseEnv({
-        OPENAI_MODELS: "  model-b ,model-a, model-b,,model-c  ",
-        ANTHROPIC_MODELS: "claude-only",
-        DEEPSEEK_MODELS: "ds-1, ds-2",
-      }),
-    );
-    expect(config.providerModels.openai).toEqual(["model-b", "model-a", "model-c"]);
-    expect(config.providerModels.anthropic).toEqual(["claude-only"]);
-    expect(config.providerModels.deepseek).toEqual(["ds-1", "ds-2"]);
-
-    expectConfigError(baseEnv({ OPENAI_MODELS: "" }), "OPENAI_MODELS");
-    expectConfigError(baseEnv({ ANTHROPIC_MODELS: " , ,, " }), "ANTHROPIC_MODELS");
-    expectConfigError(baseEnv({ DEEPSEEK_MODELS: "   " }), "DEEPSEEK_MODELS");
+    expectConfigError(baseEnv({ OPENCODE_BASE_URL: "" }), "OPENCODE_BASE_URL");
+    expectConfigError(baseEnv({ OPENCODE_BASE_URL: "not a url" }), "OPENCODE_BASE_URL");
+    expectConfigError(baseEnv({ OPENCODE_BASE_URL: "ftp://opencode.ai/v1" }), "OPENCODE_BASE_URL");
+    expect(
+      loadConfig(baseEnv({ OPENCODE_BASE_URL: "https://opencode.ai/inference/openai/v1///" }))
+        .opencodeBaseUrl,
+    ).toBe("https://opencode.ai/inference/openai/v1");
   });
 
   it("parses DEFAULT_REQUEST_LIMIT as a non-negative integer", () => {

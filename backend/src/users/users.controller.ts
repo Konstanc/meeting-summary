@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Inject, Param, Patch, Put, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Inject, Patch, Put, UseGuards } from "@nestjs/common";
 import type { MeResponse } from "@meeting-summary/shared";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { SessionGuard } from "../auth/session.guard";
@@ -21,22 +21,18 @@ export class UsersController {
     return this.usersService.updateProfile(user.id, body);
   }
 
-  @Put("me/provider-keys/:provider")
+  @Put("me/provider-key")
   async putProviderKey(
     @CurrentUser() user: UserRow,
-    @Param("provider") provider: string,
     @Body() body: unknown,
   ): Promise<MeResponse> {
-    await this.credentials.saveKey(user.id, provider, body);
+    await this.credentials.saveKey(user.id, body);
     return this.meResponse.build(user.id);
   }
 
-  @Delete("me/provider-keys/:provider")
-  async deleteProviderKey(
-    @CurrentUser() user: UserRow,
-    @Param("provider") provider: string,
-  ): Promise<MeResponse> {
-    await this.credentials.deleteKey(user.id, provider);
+  @Delete("me/provider-key")
+  async deleteProviderKey(@CurrentUser() user: UserRow): Promise<MeResponse> {
+    await this.credentials.deleteKey(user.id);
     return this.meResponse.build(user.id);
   }
 }

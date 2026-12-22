@@ -46,8 +46,6 @@ function summaryBody(overrides: Record<string, unknown> = {}) {
   return {
     text: BASE_FIXTURE_TRANSCRIPT,
     outputLanguage: "auto",
-    provider: "openai",
-    model: "gpt-4o",
     ...overrides,
   };
 }
@@ -69,14 +67,7 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
   let ctx: TestAppContext;
 
   beforeAll(async () => {
-    ctx = await createTestApp({
-      env: {
-        // Anthropic intentionally has no server key so key deletion tests can
-        // exercise the unavailable-provider + cache-hit path.
-        ANTHROPIC_API_KEY: undefined,
-        DEEPSEEK_API_KEY: "server-deepseek-test-key",
-      },
-    });
+    ctx = await createTestApp();
   });
 
   afterAll(async () => {
@@ -101,8 +92,8 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
         { title: "Check the form", owner: "Boris", deadline: null },
       ],
       meta: {
-        provider: "openai",
-        model: "gpt-4o",
+        provider: "opencode",
+        model: "kimi-k3",
         outputLanguage: "auto",
         detectedLanguage: "en",
         cached: false,
@@ -113,8 +104,8 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
     });
     expect(stub.callCount).toBe(1);
     const input = stub.calls[0];
-    expect(input.apiKey).toBe("server-openai-test-key");
-    expect(input.model).toBe("gpt-4o");
+    expect(input.apiKey).toBe("server-opencode-test-key");
+    expect(input.model).toBe("kimi-k3");
     expect(input.timeoutMs).toBe(5000);
     expect(input.maxTokens).toBeGreaterThanOrEqual(4000);
     expect(input.systemPrompt).toContain("Detect the language of the meeting transcript");
@@ -191,23 +182,6 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
     expect(badLanguage.status).toBe(400);
     expect(badLanguage.body.error.code).toBe("INVALID_OUTPUT_LANGUAGE");
 
-    const badProvider = await agent
-      .post("/api/summaries")
-      .send(summaryBody({ provider: "gemini", model: "bad" }));
-    expect(badProvider.status).toBe(400);
-    expect(badProvider.body.error.code).toBe("INVALID_PROVIDER");
-
-    const badModel = await agent
-      .post("/api/summaries")
-      .send(summaryBody({ provider: "openai", model: "not-allowed" }));
-    expect(badModel.status).toBe(400);
-    expect(badModel.body.error.code).toBe("INVALID_MODEL");
-
-    const wrongProviderModel = await agent
-      .post("/api/summaries")
-      .send(summaryBody({ provider: "openai", model: "claude-sonnet-4-5" }));
-    expect(wrongProviderModel.body.error.code).toBe("INVALID_MODEL");
-
     expect(stub.callCount).toBe(0);
     const usage = await query("SELECT requests_used FROM users");
     expect(usage.rows[0].requests_used).toBe(0);
@@ -226,15 +200,12 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
     expect(stub.calls[1].userPrompt).toBe(`<transcript>\n${"b".repeat(19994)}\n</transcript>`);
   });
 
-  it("caches identical requests, normalizes line endings/trimming, and misses when any key field changes", async () => {
+  it("caches identical requests, normalizes line endings/trimming, and misses when text, language, or user changes", async () => {
     const outputs = [
       validText("one"),
       validText("two"),
       validText("three"),
       validText("four"),
-      validText("five"),
-      validText("six"),
-      validText("seven"),
     ];
     const stub = stubAdapter(
       ctx,
@@ -262,7 +233,7 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
     expect(hit.body.meta.requestsRemaining).toBe(19);
     expect(stub.callCount).toBe(1);
 
-    // Changing every key field causes a miss.
+    // Changing text, output language, or user causes a miss.
     const textMiss = await agent
       .post("/api/summaries")
       .send(summaryBody({ text: "changed", outputLanguage: "auto" }));
@@ -275,14 +246,14 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
     expect(languageMiss.body.meta.cached).toBe(false);
     expect(languageMiss.body.summary).toBe("three");
 
-    const modelMiss = await agent
+    const otherUserMiss = await otherAgent
       .post("/api/summaries")
-      .send(summaryBody({ text: "line1\nline2", outputLanguage: "auto", model: "gpt-4o-mini" }));
-    expect(modelMiss.body.meta.cached).toBe(false);
-    expect(modelMiss.body.meta.model).toBe("gpt-4o-mini");
-    expect(modelMiss.body.summary).toBe("four");
+      .send(summaryBody({ text: "line1\r\nline2", outputLanguage: "auto" }));
+    expect(otherUserMiss.body.meta.cached).toBe(false);
+    expect(otherUserMiss.body.summary).toBe("four");
 
-    const providerMiss = await agent
+    // Legacy provider/model body fields are ignored and do not change cache identity.
+    const ignoredExtras = await agent
       .post("/api/summaries")
       .send(
         summaryBody({
@@ -292,24 +263,21 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
           model: "deepseek-chat",
         }),
       );
-    expect(providerMiss.body.meta.cached).toBe(false);
-    expect(providerMiss.body.meta.provider).toBe("deepseek");
-    expect(providerMiss.body.summary).toBe("five");
+    expect(ignoredExtras.status).toBe(200);
+    expect(ignoredExtras.body.meta).toMatchObject({
+      provider: "opencode",
+      model: "kimi-k3",
+      cached: true,
+    });
+    expect(stub.callCount).toBe(4);
 
-    const otherUserMiss = await otherAgent
-      .post("/api/summaries")
-      .send(summaryBody({ text: "line1\r\nline2", outputLanguage: "auto" }));
-    expect(otherUserMiss.body.meta.cached).toBe(false);
-    expect(otherUserMiss.body.summary).toBe("six");
-
-    expect(stub.callCount).toBe(6);
     const cacheCount = await query("SELECT COUNT(*)::int AS count FROM summary_cache");
-    expect(cacheCount.rows[0].count).toBe(6);
+    expect(cacheCount.rows[0].count).toBe(4);
     // Both users have their own usage; each valid server generation consumed 1.
     const usageRows = await query("SELECT username, requests_used FROM users ORDER BY username");
     expect(usageRows.rows).toEqual([
       { username: "otheruser", requests_used: 1 },
-      { username: "summaryuser", requests_used: 5 },
+      { username: "summaryuser", requests_used: 3 },
     ]);
 
     // Repeated request returns stored detectedLanguage even if it was und.
@@ -362,41 +330,47 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
     expect(stub.callCount).toBe(1);
   });
 
-  it("serves cached result even after a user key is deleted and provider becomes unavailable", async () => {
-    const stub = stubAdapter(ctx, new StubProviderAdapter([{ text: BASE_FIXTURE_VALID_TEXT }]));
-    const agent = await registerAgent(ctx);
-    const put = await agent
-      .put("/api/users/me/provider-keys/anthropic")
-      .send({ apiKey: "user-anthropic-key-1234" });
-    expect(put.status).toBe(200);
+  it("serves cached result even after a user key is deleted and OpenCode becomes unavailable", async () => {
+    const noServerKeyCtx = await createTestApp({ env: { OPENCODE_API_KEY: undefined } });
+    try {
+      const stub = stubAdapter(
+        noServerKeyCtx,
+        new StubProviderAdapter([{ text: BASE_FIXTURE_VALID_TEXT }]),
+      );
+      const agent = await registerAgent(noServerKeyCtx);
+      const put = await agent
+        .put("/api/users/me/provider-key")
+        .send({ apiKey: "user-opencode-key-1234" });
+      expect(put.status).toBe(200);
 
-    const body = summaryBody({
-      provider: "anthropic",
-      model: "claude-sonnet-4-5",
-    });
-    const first = await agent.post("/api/summaries").send(body);
-    expect(first.status).toBe(200);
-    expect(first.body.meta.usedOwnKey).toBe(true);
-    expect(first.body.meta.requestsRemaining).toBe(20);
+      const body = summaryBody();
+      const first = await agent.post("/api/summaries").send(body);
+      expect(first.status).toBe(200);
+      expect(first.body.meta.usedOwnKey).toBe(true);
+      expect(first.body.meta.requestsRemaining).toBe(20);
 
-    const del = await agent
-      .delete("/api/users/me/provider-keys/anthropic")
-      .set("Content-Type", "application/json");
-    expect(del.status).toBe(200);
-    expect(del.body.providers.anthropic.available).toBe(false);
+      const del = await agent
+        .delete("/api/users/me/provider-key")
+        .set("Content-Type", "application/json");
+      expect(del.status).toBe(200);
+      expect(del.body.provider.available).toBe(false);
+      expect(del.body.provider.keySource).toBeNull();
 
-    const cached = await agent.post("/api/summaries").send(body);
-    expect(cached.status).toBe(200);
-    expect(cached.body.meta.cached).toBe(true);
-    expect(cached.body.meta.usedOwnKey).toBe(false);
+      const cached = await agent.post("/api/summaries").send(body);
+      expect(cached.status).toBe(200);
+      expect(cached.body.meta.cached).toBe(true);
+      expect(cached.body.meta.usedOwnKey).toBe(false);
 
-    const uncached = await agent
-      .post("/api/summaries")
-      .send({ ...body, text: "a brand new transcript" });
-    expect(uncached.status).toBe(503);
-    expect(uncached.body.error.code).toBe("PROVIDER_KEY_MISSING");
-    expect(uncached.body.error.details).toEqual({ provider: "anthropic" });
-    expect(stub.callCount).toBe(1);
+      const uncached = await agent
+        .post("/api/summaries")
+        .send({ ...body, text: "a brand new transcript" });
+      expect(uncached.status).toBe(503);
+      expect(uncached.body.error.code).toBe("PROVIDER_KEY_MISSING");
+      expect(uncached.body.error.details).toEqual({ provider: "opencode" });
+      expect(stub.callCount).toBe(1);
+    } finally {
+      await noServerKeyCtx.close();
+    }
   });
 
   it("maps provider failures and invalid output, refunds quota, caches nothing, and never retries automatically", async () => {
@@ -476,9 +450,9 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
       ]),
     );
     const agent = await registerAgent(ctx);
-    const plaintextKey = "user-openai-secret-key-9876";
+    const plaintextKey = "user-opencode-secret-key-9876";
     const put = await agent
-      .put("/api/users/me/provider-keys/openai")
+      .put("/api/users/me/provider-key")
       .send({ apiKey: plaintextKey });
     expect(put.status).toBe(200);
 
@@ -500,7 +474,7 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
 
     // Corrupt the stored key: request must fail PROVIDER_KEY_UNREADABLE with no fallback to server key.
     await query(
-      "UPDATE provider_credentials SET key_cipher = 'corrupted', key_iv = 'corrupted', key_tag = 'corrupted' WHERE provider = 'openai'",
+      "UPDATE provider_credentials SET key_cipher = 'corrupted', key_iv = 'corrupted', key_tag = 'corrupted' WHERE provider = 'opencode'",
     );
     const unreadable = await agent
       .post("/api/summaries")
@@ -513,8 +487,8 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
 
     // Replacing the undecryptable key works and restores own-key behavior.
     const replace = await agent
-      .put("/api/users/me/provider-keys/openai")
-      .send({ apiKey: "replacement-openai-key-4567" });
+      .put("/api/users/me/provider-key")
+      .send({ apiKey: "replacement-opencode-key-4567" });
     expect(replace.status).toBe(200);
     // New text misses previous cache (old cache entry for original text still exists only for original).
     const afterReplace = await agent
@@ -528,7 +502,7 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
 
     // Deleting key falls back to server key and consumes quota.
     const del = await agent
-      .delete("/api/users/me/provider-keys/openai")
+      .delete("/api/users/me/provider-key")
       .set("Content-Type", "application/json");
     expect(del.status).toBe(200);
     const serverAgain = await agent
@@ -543,7 +517,7 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
     expect(fallback.status).toBe(200);
     expect(fallback.body.meta.usedOwnKey).toBe(false);
     expect(fallback.body.meta.requestsRemaining).toBe(19);
-    expect(stub.calls[stub.calls.length - 1].apiKey).toBe("server-openai-test-key");
+    expect(stub.calls[stub.calls.length - 1].apiKey).toBe("server-opencode-test-key");
   });
 
   it("enforces atomic quota via concurrent requests and refunds failed parallel generations", async () => {
@@ -696,12 +670,12 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
       expect(duplicate.status).toBe(409);
 
       const put = await agent
-        .put("/api/users/me/provider-keys/openai")
+        .put("/api/users/me/provider-key")
         .send({ apiKey: secretApiKey });
       expect(put.status).toBe(200);
 
       const del = await agent
-        .delete("/api/users/me/provider-keys/openai")
+        .delete("/api/users/me/provider-key")
         .set("Content-Type", "application/json");
       expect(del.status).toBe(200);
 
@@ -746,9 +720,7 @@ describe("Summaries with AI_MOCK_MODE and cache persistence across app restart",
     mockCtx = await createTestApp({
       env: {
         AI_MOCK_MODE: "true",
-        OPENAI_API_KEY: undefined,
-        ANTHROPIC_API_KEY: undefined,
-        DEEPSEEK_API_KEY: undefined,
+        OPENCODE_API_KEY: undefined,
       },
     });
   });
@@ -796,7 +768,7 @@ describe("Summaries with AI_MOCK_MODE and cache persistence across app restart",
 
     // Existing user key wins over synthetic key in mock mode and does not consume quota.
     const put = await agent
-      .put("/api/users/me/provider-keys/openai")
+      .put("/api/users/me/provider-key")
       .send({ apiKey: "mock-mode-user-key-1234" });
     expect(put.status).toBe(200);
     const own = await agent
@@ -812,9 +784,7 @@ describe("Summaries with AI_MOCK_MODE and cache persistence across app restart",
     const firstCtx = await createTestApp({
       env: {
         AI_MOCK_MODE: "true",
-        OPENAI_API_KEY: undefined,
-        ANTHROPIC_API_KEY: undefined,
-        DEEPSEEK_API_KEY: undefined,
+        OPENCODE_API_KEY: undefined,
       },
     });
     let cookieHeader = "";
@@ -838,9 +808,7 @@ describe("Summaries with AI_MOCK_MODE and cache persistence across app restart",
     const secondCtx = await createTestApp({
       env: {
         AI_MOCK_MODE: "true",
-        OPENAI_API_KEY: undefined,
-        ANTHROPIC_API_KEY: undefined,
-        DEEPSEEK_API_KEY: undefined,
+        OPENCODE_API_KEY: undefined,
         MAX_INPUT_CHARS: "20000",
       },
       skipReset: true,

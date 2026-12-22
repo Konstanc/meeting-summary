@@ -128,28 +128,11 @@ export function createMe(overrides: Partial<MeResponse> = {}): MeResponse {
     id: "user-1",
     username: "alice",
     uiLanguage: "en",
-    preferredProvider: "openai",
-    preferredModel: "gpt-4o",
-    defaultProvider: "openai",
-    providers: {
-      openai: {
-        available: true,
-        keySource: "server",
-        userKeyLast4: null,
-        models: ["gpt-4o", "gpt-4o-mini"],
-      },
-      anthropic: {
-        available: false,
-        keySource: null,
-        userKeyLast4: null,
-        models: ["claude-sonnet-4-5"],
-      },
-      deepseek: {
-        available: true,
-        keySource: "user",
-        userKeyLast4: "9f2c",
-        models: ["deepseek-chat", "deepseek-reasoner"],
-      },
+    provider: {
+      available: true,
+      keySource: "server",
+      userKeyLast4: null,
+      model: "kimi-k3",
     },
     usage: { limit: 20, used: 1, remaining: 19 },
     limits: { maxInputChars: 20000, outputLanguages: ["auto", "en", "ru"] },
@@ -157,7 +140,7 @@ export function createMe(overrides: Partial<MeResponse> = {}): MeResponse {
   return {
     ...base,
     ...overrides,
-    providers: overrides.providers ?? base.providers,
+    provider: overrides.provider ?? base.provider,
     usage: overrides.usage ?? base.usage,
     limits: overrides.limits ?? base.limits,
   };
@@ -165,15 +148,11 @@ export function createMe(overrides: Partial<MeResponse> = {}): MeResponse {
 
 export function withProvider(
   me: MeResponse,
-  provider: keyof MeResponse["providers"],
-  status: Partial<MeResponse["providers"][keyof MeResponse["providers"]]>,
+  status: Partial<MeResponse["provider"]>,
 ): MeResponse {
   return {
     ...me,
-    providers: {
-      ...me.providers,
-      [provider]: { ...me.providers[provider], ...status },
-    },
+    provider: { ...me.provider, ...status },
   };
 }
 
@@ -183,8 +162,8 @@ type SummaryResponseOverrides = Omit<Partial<SummaryResponse>, "meta"> & {
 
 export function createSummaryResponse(overrides: SummaryResponseOverrides = {}): SummaryResponse {
   const meta: SummaryMeta = {
-    provider: "openai",
-    model: "gpt-4o",
+    provider: "opencode",
+    model: "kimi-k3",
     outputLanguage: "auto",
     detectedLanguage: "en",
     cached: false,
