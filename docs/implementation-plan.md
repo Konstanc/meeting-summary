@@ -541,7 +541,7 @@ The response shape is exactly spec §4.5 FR-SUM-2 (plus no extra conflicting fie
 ### 7.4 Routing and auth pages
 
 - Guards: unauthenticated `/` and `/settings` → `/login`, preserving the requested internal path in router state; authenticated `/login` and `/register` → `/`. After login or registration, navigate to the preserved internal path if it begins with `/` and not `//`, otherwise `/`. Unknown routes fall back to `/`.
-- **Login page:** username, password, submit; inline/general localized error for invalid credentials; link to register; logged-out LanguageSwitcher. Disable submit while pending.
+- **Login page:** username, password, submit; inline/general localized error for invalid credentials; link to register; logged-out LanguageSwitcher. Disable submit while pending. Client validation checks only that username and password are present; registration username/password format and length rules are not applied on login, so submitted values reach the server and invalid credentials render the generic error.
 - **Register page:** username, password, optional confirm password, helper text stating 3–254 non-whitespace characters and that an email address may be used as the username; link to login; LanguageSwitcher. Client validation: trimmed username regex, password 8–72, confirm matches when provided. Server errors (including `USERNAME_TAKEN`) render inline/localized. Send `username`, `password`, current `uiLanguage`; on success AuthContext takes `MeResponse` and navigates.
 - Auth forms use real `<label>`s, `aria-invalid`, `aria-describedby` for field errors, `role="alert"` for general errors, and visible focus states.
 

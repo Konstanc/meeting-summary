@@ -17,6 +17,7 @@ export const AUTH_VALIDATION_KEYS = {
   confirmMismatch: "auth.validation.confirmMismatch",
 } as const;
 
+/** Registration username rules: 3–254 non-whitespace characters after trimming. */
 export function validateUsername(raw: string): AuthValidationError | null {
   const trimmed = raw.trim();
   if (trimmed.length === 0) return "usernameRequired";
@@ -24,10 +25,23 @@ export function validateUsername(raw: string): AuthValidationError | null {
   return null;
 }
 
+/** Registration password rules: 8–72 characters. */
 export function validatePassword(password: string): AuthValidationError | null {
   if (password.length === 0) return "passwordRequired";
   if (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
     return "passwordLength";
   }
   return null;
+}
+
+/**
+ * Login only checks presence; registration format/length rules are intentionally
+ * not applied so legacy or otherwise unusual credentials reach the server.
+ */
+export function validateLoginUsername(raw: string): AuthValidationError | null {
+  return raw.trim().length === 0 ? "usernameRequired" : null;
+}
+
+export function validateLoginPassword(password: string): AuthValidationError | null {
+  return password.length === 0 ? "passwordRequired" : null;
 }

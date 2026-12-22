@@ -131,7 +131,7 @@ Vercel deployment model: **one Vercel project** at the repository root.
   - Username: 3–254 characters with no whitespace (trimmed, then matching `^\S{3,254}$`). An email address is allowed as a username; there is no separate email-format rule, email verification, or email-based login flow. Stored normalized to lowercase; uniqueness and login are case-insensitive.
   - Password: 8–72 characters. Stored only as a bcrypt hash; never logged or returned.
   - Errors are shown inline and localized; a duplicate username returns a generic conflict error ("Username is already taken").
-- **FR-AUTH-2 (MUST)** A user can log in with their username and password. Invalid credentials return one generic message (do not reveal whether the username exists).
+- **FR-AUTH-2 (MUST)** A user can log in with their username and password. Login requires non-empty username and password strings; it does not re-apply the registration username/password format or length rules as login validation errors. Invalid credentials (including inputs that would not be valid for registration) return one generic message (do not reveal whether the username exists).
 - **FR-AUTH-3 (MUST)** Successful registration logs the user in immediately (session cookie set).
 - **FR-AUTH-4 (MUST)** A user can log out; the session is revoked server-side and the cookie cleared.
 - **FR-AUTH-5 (MUST)** All summary, quota, settings, and provider-key functionality requires a valid session. Unauthenticated API calls return `401` with code `UNAUTHENTICATED`.
@@ -336,7 +336,7 @@ All endpoints are under `/api`. JSON in/out.
 | Method | Path | Auth | Body / Notes | Success |
 |---|---|---|---|---|
 | POST | `/api/auth/register` | no | `{ username, password, uiLanguage? }` (`username` is 3–254 non-whitespace characters; email addresses allowed) | `201` sets cookie, returns `MeResponse` |
-| POST | `/api/auth/login` | no | `{ username, password }` (same username rules) | `200` sets cookie, returns `MeResponse` |
+| POST | `/api/auth/login` | no | `{ username, password }` (non-empty strings; registration format/length rules are not applied on login) | `200` sets cookie, returns `MeResponse` |
 | POST | `/api/auth/logout` | yes (optional) | — | `204`, clears cookie |
 | GET | `/api/auth/me` | yes | — | `200 MeResponse` |
 | PATCH | `/api/users/me` | yes | `{ uiLanguage? }` | `200 MeResponse` |

@@ -73,7 +73,7 @@ The frontend is a single-page application with four routes:
 
 | Route | Access | Purpose |
 |---|---|---|
-| `/login` | Logged-out only | Username + password login form, link to `/register`, language selector. Successful login returns the user to the originally requested internal path (for example `/settings`) or `/`. |
+| `/login` | Logged-out only | Username + password login form (only presence is validated client-side; registration format/length rules are not applied), link to `/register`, language selector. Successful login returns the user to the originally requested internal path (for example `/settings`) or `/`. |
 | `/register` | Logged-out only | Username, password, optional confirm password, helper text stating 3–254 non-whitespace characters and that an email address may be used as the username. Sends the current page language as `uiLanguage`. |
 | `/` | Protected | Workspace: header, quota guidance when relevant, transcript input and upload, output-language selector, Summarize button, loading/error/result areas. |
 | `/settings` | Protected | Profile settings: username, UI language switch, and one OpenCode API key card showing the read-only configured model (status, masked last-4, add/replace, delete). |
@@ -451,7 +451,7 @@ Privacy notes:
 ### 2.9 Authentication and sessions
 
 - **Registration** (`POST /api/auth/register`): trims the username, checks `^\S{3,254}$`, lowercases it, and checks password length 8–72 characters. `uiLanguage` defaults to `en` if omitted and must be `en` or `ru`. The full password is SHA-256 pre-hashed and then hashed with bcrypt (cost 10), so multibyte passwords and over-limit suffixes are never truncated at bcrypt's 72-byte limit. A transaction creates the user (`request_limit = DEFAULT_REQUEST_LIMIT`, `requests_used = 0`) and a session. Unique violation → `409 USERNAME_TAKEN`.
-- **Login** (`POST /api/auth/login`): trims/lowercases the username, compares against the stored bcrypt hash. Any non-match returns the same `401 INVALID_CREDENTIALS`. Success creates a fresh session row and sets the cookie.
+- **Login** (`POST /api/auth/login`): requires non-empty username and password strings and does not apply the registration username/password format or length rules. Trims/lowercases the username and compares against the stored bcrypt hash. Any non-match returns the same `401 INVALID_CREDENTIALS`. Success creates a fresh session row and sets the cookie.
 - **Session token:** 32 random bytes encoded as base64url. Only its SHA-256 hex digest is stored in `sessions.token_hash`.
 - **Cookie:** `ms_session`, `HttpOnly`, `Path=/`, `SameSite=Lax`, `Secure` according to `SESSION_COOKIE_SECURE` (default `true` in production, `false` otherwise), `Max-Age` 30 days. Expiry is absolute (30 days from creation), not sliding.
 - **Logout** (`POST /api/auth/logout`): always clears the cookie and returns `204`; if a session cookie is present its row is deleted, revoking it server-side. Missing/expired sessions do not cause an error.
@@ -1174,9 +1174,9 @@ This repository contains the complete Vercel configuration, build scripts, start
 
 ### 7.5 Authentication, accounts, and sessions
 
-- **Username policy:** 3–254 non-whitespace characters (`^\S{3,254}$` after trimming), stored lowercase, unique and comparable case-insensitively. Email addresses are allowed as usernames, but there is no email validation, verification, or email-login flow. This is a single simple identifier.
-- **Passwords:** 8–72 characters, no composition rules; SHA-256 pre-hash then bcrypt at cost 10 (constant must stay ≥ 10). Pre-hashing binds the entire password and avoids bcrypt's 72-byte truncation. Hashes are never returned or logged.
-- **Login errors:** one generic `INVALID_CREDENTIALS` whether the username exists or the password is wrong.
+- **Username policy (registration):** 3–254 non-whitespace characters (`^\S{3,254}$` after trimming), stored lowercase, unique and comparable case-insensitively. Email addresses are allowed as usernames, but there is no email validation, verification, or email-login flow. This is a single simple identifier. Login does not re-apply these format/length rules; it only requires a non-empty username.
+- **Passwords (registration):** 8–72 characters, no composition rules; SHA-256 pre-hash then bcrypt at cost 10 (constant must stay ≥ 10). Pre-hashing binds the entire password and avoids bcrypt's 72-byte truncation. Hashes are never returned or logged. Login does not re-apply the password length rule.
+- **Login errors:** one generic `INVALID_CREDENTIALS` whether the username exists or the password is wrong. Login requires only non-empty strings; short, whitespace-containing, or oversized credentials that would fail registration validation still reach the server and produce the same generic error.
 - **Sessions:** opaque 32-byte base64url token in `ms_session` (`HttpOnly`, `Path=/`, `SameSite=Lax`, `Secure` in production, 30-day absolute `Max-Age`). Only `sha256(token)` hex is stored. Sessions are revocable server-side on logout, safely usable across serverless instances, and expired sessions are rejected and lazily deleted. No JWT or client-accessible token storage is used.
 - **Registration** creates the user and session transactionally and immediately logs the user in (`201` + cookie). Duplicate username conflicts return a generic `USERNAME_TAKEN` (409).
 - **Logout** always clears the cookie and returns `204`; if a token is present its row is deleted. The frontend clears local auth and navigates only after that success.

@@ -172,6 +172,19 @@ describe("Authentication and sessions", () => {
     expect(res.body.error.code).toBe("VALIDATION_ERROR");
   });
 
+  it("does not apply registration format rules to login", async () => {
+    const cases: Array<Record<string, unknown>> = [
+      { username: "ab", password: "short" },
+      { username: "has space", password: PASSWORD },
+      { username: "a".repeat(255), password: "p".repeat(73) },
+    ];
+    for (const body of cases) {
+      const res = await request(ctx.app.getHttpServer()).post("/api/auth/login").send(body);
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe("INVALID_CREDENTIALS");
+    }
+  });
+
   it("persists session across requests (me), protects routes, and revokes on logout", async () => {
     const agent = request.agent(ctx.app.getHttpServer());
     await agent.post("/api/auth/register").send({ username: "carol", password: PASSWORD });

@@ -3,7 +3,11 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
-import { validatePassword, validateUsername, type AuthValidationError } from "../auth/validation";
+import {
+  validateLoginPassword,
+  validateLoginUsername,
+  type AuthValidationError,
+} from "../auth/validation";
 import { AuthField } from "../components/AuthField";
 import { AuthLayout } from "../components/AuthLayout";
 import { Spinner } from "../components/Spinner";
@@ -32,8 +36,8 @@ export function LoginPage() {
   const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     void run(true, async () => {
-      const usernameError = validateUsername(username);
-      const passwordError = validatePassword(password);
+      const usernameError = validateLoginUsername(username);
+      const passwordError = validateLoginPassword(password);
       setFieldErrors({ username: usernameError ?? undefined, password: passwordError ?? undefined });
       setFormErrorCode(null);
       if (usernameError || passwordError) return;
@@ -67,7 +71,6 @@ export function LoginPage() {
           value={username}
           onChange={setUsername}
           error={fieldErrors.username}
-          helperKey="auth.usernameHelper"
         />
 
         <AuthField
@@ -79,7 +82,6 @@ export function LoginPage() {
           value={password}
           onChange={setPassword}
           error={fieldErrors.password}
-          helperKey="auth.passwordHelper"
         />
 
         <button

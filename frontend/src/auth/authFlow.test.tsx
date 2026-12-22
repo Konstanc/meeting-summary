@@ -107,9 +107,16 @@ describe("authentication routes and forms", () => {
     });
   });
 
-  it("validates login fields client-side without sending requests", async () => {
+  it("requires login fields but does not apply registration format rules", async () => {
     const user = userEvent.setup();
-    const { controller } = renderApp({ initialPath: "/login", me: null });
+    const { controller } = renderApp({
+      initialPath: "/login",
+      me: null,
+      handler: (request) =>
+        request.method === "POST" && request.url === "/api/auth/login"
+          ? errorResult("INVALID_CREDENTIALS", 401)
+          : null,
+    });
     await screen.findByRole("heading", { name: "Log in" });
 
     await user.click(screen.getByRole("button", { name: "Log in" }));
@@ -121,21 +128,37 @@ describe("authentication routes and forms", () => {
     expect(username).toHaveAttribute("aria-invalid", "true");
     expect(username.getAttribute("aria-describedby")).toContain("login-username-error");
 
+    // Format and length rules are registration-only, so short values are sent to the server.
     await user.type(username, "ab");
     await user.type(screen.getByLabelText("Password"), "short");
     await user.click(screen.getByRole("button", { name: "Log in" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect username or password.");
     expect(
-      await screen.findByText("Username must be 3–254 characters with no spaces."),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Password must be 8–72 characters.")).toBeInTheDocument();
-    expect(controller.requests.filter((r) => r.url === "/api/auth/login")).toHaveLength(0);
+      screen.queryByText("Username must be 3–254 characters with no spaces."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Password must be 8–72 characters.")).not.toBeInTheDocument();
+    expect(controller.requests.filter((r) => r.url === "/api/auth/login")).toHaveLength(1);
+    expect(controller.requests.find((r) => r.url === "/api/auth/login")?.body).toEqual({
+      username: "ab",
+      password: "short",
+    });
 
+    // A whitespace-containing username and an over-limit password also reach the server.
     await user.clear(username);
     await user.type(username, "has space");
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "a".repeat(73) } });
     await user.click(screen.getByRole("button", { name: "Log in" }));
+    expect(controller.requests.filter((r) => r.url === "/api/auth/login")).toHaveLength(2);
     expect(
-      await screen.findByText("Username must be 3–254 characters with no spaces."),
-    ).toBeInTheDocument();
+      controller.requests.filter((r) => r.url === "/api/auth/login")[1].body,
+    ).toEqual({
+      username: "has space",
+      password: "a".repeat(73),
+    });
+    expect(
+      screen.queryByText("Username must be 3–254 characters with no spaces."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Password must be 8–72 characters.")).not.toBeInTheDocument();
   });
 
   it("shows a localized invalid credentials error and keeps the form", async () => {
