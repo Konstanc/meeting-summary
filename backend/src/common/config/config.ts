@@ -24,7 +24,7 @@ export class ConfigError extends Error {
 }
 
 const DEFAULT_OPENCODE_BASE_URL = "https://opencode.ai/inference/go/openai/v1";
-const DEFAULT_OPENCODE_MODEL = "kimi-k3";
+const DEFAULT_OPENCODE_MODEL = "deepseek-v4.1-flash";
 
 function fail(message: string): never {
   throw new ConfigError(message);

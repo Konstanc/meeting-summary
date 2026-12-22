@@ -216,7 +216,7 @@ describe("authentication routes and forms", () => {
     await screen.findByRole("heading", { name: "Create an account" });
 
     expect(
-      screen.getByText(/3–254 characters, no spaces\. You can use an email address/),
+      screen.getByText(/3–254 characters, no spaces\./),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Register" }));
@@ -296,8 +296,9 @@ describe("authentication routes and forms", () => {
     });
     await screen.findByRole("heading", { name: "Create an account" });
 
-    const languageSelect = screen.getByLabelText("Interface language");
-    await user.selectOptions(languageSelect, "ru");
+    const languageTrigger = screen.getByRole("button", { name: "Interface language: English" });
+    await user.click(languageTrigger);
+    await user.click(screen.getByRole("menuitemradio", { name: "Русский" }));
     expect(window.localStorage.getItem(PREAUTH_LANGUAGE_STORAGE_KEY)).toBe("ru");
     expect(document.documentElement.lang).toBe("ru");
     expect(await screen.findByRole("heading", { name: "Создание аккаунта" })).toBeInTheDocument();
@@ -335,8 +336,9 @@ describe("authentication routes and forms", () => {
     await screen.findByRole("heading", { name: "Log in" });
     expect(window.localStorage.getItem(PREAUTH_LANGUAGE_STORAGE_KEY)).toBeNull();
 
-    const select = screen.getByLabelText("Interface language");
-    await user.selectOptions(select, "ru");
+    const languageTrigger = screen.getByRole("button", { name: "Interface language: English" });
+    await user.click(languageTrigger);
+    await user.click(screen.getByRole("menuitemradio", { name: "Русский" }));
     expect(window.localStorage.getItem(PREAUTH_LANGUAGE_STORAGE_KEY)).toBe("ru");
     expect(document.documentElement.lang).toBe("ru");
     expect(await screen.findByRole("heading", { name: "Вход" })).toBeInTheDocument();

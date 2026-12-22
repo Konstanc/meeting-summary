@@ -5,7 +5,7 @@ import type { UserRow } from "../../src/db/schema";
 export const ENCRYPTION_KEY_BYTES = Buffer.alloc(32, 7);
 export const ENCRYPTION_KEY_BASE64 = ENCRYPTION_KEY_BYTES.toString("base64");
 
-export const TEST_OPENCODE_MODEL = "kimi-k3";
+export const TEST_OPENCODE_MODEL = "deepseek-v4.1-flash";
 export const TEST_OPENCODE_BASE_URL = "https://opencode.ai/inference/go/openai/v1";
 
 export function makeConfig(overrides: Partial<AppConfig> = {}): AppConfig {

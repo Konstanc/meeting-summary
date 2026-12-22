@@ -22,7 +22,7 @@ describe("CacheService.buildKey", () => {
     "line1\nline2",
     "auto",
     "opencode",
-    "kimi-k3",
+    "deepseek-v4.1-flash",
   ] as const;
 
   it("computes SHA-256 hex of canonical JSON array including prompt version", () => {
@@ -31,7 +31,7 @@ describe("CacheService.buildKey", () => {
     expect(key).toMatch(/^[a-f0-9]{64}$/);
     const expected = createHash("sha256")
       .update(
-        JSON.stringify(["user-1", "line1\nline2", "auto", "opencode", "kimi-k3", "v-test"]),
+        JSON.stringify(["user-1", "line1\nline2", "auto", "opencode", "deepseek-v4.1-flash", "v-test"]),
         "utf8",
       )
       .digest("hex");
@@ -47,18 +47,18 @@ describe("CacheService.buildKey", () => {
     const service = makeService();
     const base = service.buildKey(...baseArgs);
     const variants = [
-      service.buildKey("user-2", "line1\nline2", "auto", "opencode", "kimi-k3"),
-      service.buildKey("user-1", "line1\nline2 ", "auto", "opencode", "kimi-k3"),
-      service.buildKey("user-1", "line1\nline2", "en", "opencode", "kimi-k3"),
+      service.buildKey("user-2", "line1\nline2", "auto", "opencode", "deepseek-v4.1-flash"),
+      service.buildKey("user-1", "line1\nline2 ", "auto", "opencode", "deepseek-v4.1-flash"),
+      service.buildKey("user-1", "line1\nline2", "en", "opencode", "deepseek-v4.1-flash"),
       service.buildKey(
         "user-1",
         "line1\nline2",
         "auto",
         "other-provider" as ProviderId,
-        "kimi-k3",
+        "deepseek-v4.1-flash",
       ),
-      service.buildKey("user-1", "line1\nline2", "auto", "opencode", "kimi-k3-fast"),
-      service.buildKey("user-1", "line1\nline2", "auto", "opencode", "kimi-k3"),
+      service.buildKey("user-1", "line1\nline2", "auto", "opencode", "deepseek-v4.1-flash-fast"),
+      service.buildKey("user-1", "line1\nline2", "auto", "opencode", "deepseek-v4.1-flash"),
     ];
     // First five differ; last repeats base for contrast.
     for (let i = 0; i < 5; i += 1) {
@@ -70,8 +70,8 @@ describe("CacheService.buildKey", () => {
 
   it("joins fields unambiguously so concatenation collisions cannot occur", () => {
     const service = makeService();
-    const a = service.buildKey("u", "ab", "en", "opencode", "kimi-k3");
-    const b = service.buildKey("ua", "b", "en", "opencode", "kimi-k3");
+    const a = service.buildKey("u", "ab", "en", "opencode", "deepseek-v4.1-flash");
+    const b = service.buildKey("ua", "b", "en", "opencode", "deepseek-v4.1-flash");
     expect(a).not.toBe(b);
   });
 });
@@ -161,7 +161,7 @@ describe("CacheService clock-driven lookup and store", () => {
       summary: "sum",
       tasks: [{ title: "T", owner: null, deadline: null }],
       provider: "opencode",
-      model: "kimi-k3",
+      model: "deepseek-v4.1-flash",
       outputLanguage: "auto",
       detectedLanguage: "en",
     });

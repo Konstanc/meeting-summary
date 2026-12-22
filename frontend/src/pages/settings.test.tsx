@@ -17,20 +17,25 @@ describe("settings page", () => {
     vi.restoreAllMocks();
   });
 
-  it("shows profile, quota, OpenCode model/status and key management notes", async () => {
+  it("shows username without a Profile heading, quota, OpenCode model/status and key management notes", async () => {
     renderApp({ initialPath: "/settings", me: createMe(), handler: () => null });
     await screen.findByRole("heading", { name: "Settings" });
 
+    expect(screen.queryByRole("heading", { name: "Profile" })).not.toBeInTheDocument();
+    expect(screen.getByText("Username")).toBeInTheDocument();
     expect(screen.getByTestId("header-username")).toHaveTextContent("alice");
     expect(screen.getByTestId("profile-username")).toHaveTextContent("alice");
     expect(screen.getByTestId("quota-display")).toHaveTextContent("Requests left: 19 of 20");
-    expect(screen.getByLabelText("Interface language")).toHaveValue("en");
+    expect(screen.getByRole("button", { name: "Language: English" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Interface language/ }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Default provider")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Default model")).not.toBeInTheDocument();
 
     const card = screen.getByTestId("provider-card-opencode");
     expect(card).toHaveTextContent("OpenCode");
-    expect(card).toHaveTextContent("Model: kimi-k3");
+    expect(card).toHaveTextContent("Model: deepseek-v4.1-flash");
     expect(screen.getByTestId("provider-status-opencode")).toHaveTextContent("Server key");
     expect(
       screen.getByText(/Your own OpenCode API key overrides the server key.*unlimited.*not counted.*format only/i),
@@ -260,5 +265,21 @@ describe("settings page", () => {
     await screen.findByRole("heading", { name: "Settings" });
     expect(screen.getByTestId("quota-display")).toHaveTextContent("Requests left: 0 of 20");
     expect(screen.queryByTestId("quota-guidance")).not.toBeInTheDocument();
+  });
+
+  it("opens settings by clicking the header username and has no Workspace or Settings nav buttons", async () => {
+    const user = userEvent.setup();
+    renderApp({ initialPath: "/", me: createMe(), handler: () => null });
+    await screen.findByLabelText("Meeting transcript");
+
+    expect(screen.queryByRole("link", { name: "Workspace" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "Settings for alice" }));
+
+    await screen.findByRole("heading", { name: "Settings" });
+    expect(screen.getByTestId("location")).toHaveTextContent("/settings");
+    expect(screen.queryByRole("link", { name: "Workspace" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
   });
 });

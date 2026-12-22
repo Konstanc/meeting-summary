@@ -38,7 +38,7 @@ function WorkspaceContent({ maxInputChars }: { maxInputChars: number }) {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Header current="workspace" />
+      <Header />
       <main className="mx-auto max-w-5xl space-y-6 px-4 py-6">
         <QuotaGuidance />
 

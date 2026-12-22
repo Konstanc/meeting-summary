@@ -47,7 +47,7 @@ describe("i18n dictionaries", () => {
     expect(ru.result.tasksHeading).toBe("Задачи");
     expect(en.result.noTasks).toContain("No tasks");
     expect(ru.result.noTasks).toContain("Задачи");
-    expect(en.auth.usernameHelper).toContain("email");
-    expect(ru.auth.usernameHelper).toContain("email");
+    expect(en.auth.usernameHelper).toContain("3–254 characters");
+    expect(ru.auth.usernameHelper).toContain("От 3 до 254");
   });
 });

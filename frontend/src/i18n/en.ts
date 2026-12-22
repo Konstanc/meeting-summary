@@ -22,9 +22,7 @@ export const en = {
       "You have reached the request limit. Add your own OpenCode API key in Settings. Cached results still work.",
   },
   navigation: {
-    label: "Main navigation",
-    workspace: "Workspace",
-    settings: "Settings",
+    settingsForUser: "Settings for {{username}}",
     logout: "Log out",
     loggingOut: "Logging out…",
     logoutFailed: "Could not log out.",
@@ -34,7 +32,7 @@ export const en = {
     registerTitle: "Create an account",
     usernameLabel: "Username",
     usernameHelper:
-      "3–254 characters, no spaces. You can use an email address as your username.",
+      "3–254 characters, no spaces.",
     passwordLabel: "Password",
     passwordHelper: "8–72 characters.",
     confirmPasswordLabel: "Confirm password (optional)",
@@ -100,7 +98,6 @@ export const en = {
   },
   settings: {
     title: "Settings",
-    profileHeading: "Profile",
     keysHeading: "OpenCode API key",
     keysNote:
       "OpenCode is the only AI provider. Your own OpenCode API key overrides the server key. Requests made with your own key are unlimited and are not counted against your quota. The key is checked for format only and stored encrypted.",

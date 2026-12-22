@@ -50,7 +50,7 @@ describe("Profile updates, MeResponse, fixed OpenCode provider, and encrypted us
       available: true,
       keySource: "server",
       userKeyLast4: null,
-      model: "kimi-k3",
+      model: "deepseek-v4.1-flash",
     });
     expect(ui.body.preferredProvider).toBeUndefined();
     expect(ui.body.preferredModel).toBeUndefined();
@@ -84,7 +84,7 @@ describe("Profile updates, MeResponse, fixed OpenCode provider, and encrypted us
       available: true,
       keySource: "user",
       userKeyLast4: "7890",
-      model: "kimi-k3",
+      model: "deepseek-v4.1-flash",
     });
     expect(put.body.usage).toEqual({ limit: 20, used: 0, remaining: 20 });
     expect(JSON.stringify(put.body)).not.toContain(secretKey);
@@ -126,7 +126,7 @@ describe("Profile updates, MeResponse, fixed OpenCode provider, and encrypted us
       available: true,
       keySource: "user",
       userKeyLast4: null,
-      model: "kimi-k3",
+      model: "deepseek-v4.1-flash",
     });
 
     const del = await agent
@@ -137,7 +137,7 @@ describe("Profile updates, MeResponse, fixed OpenCode provider, and encrypted us
       available: true,
       keySource: "server",
       userKeyLast4: null,
-      model: "kimi-k3",
+      model: "deepseek-v4.1-flash",
     });
     expect(del.body.username).toBe("profileuser");
 
@@ -207,7 +207,7 @@ describe("Profile updates, MeResponse, fixed OpenCode provider, and encrypted us
     const { agent } = await registerAgent(ctx);
     const me = await agent.get("/api/auth/me");
     expect(me.status).toBe(200);
-    expect(me.body.provider.model).toBe("kimi-k3");
+    expect(me.body.provider.model).toBe("deepseek-v4.1-flash");
     expect(me.body.providers).toBeUndefined();
     expect(me.body.preferredProvider).toBeUndefined();
     expect(me.body.preferredModel).toBeUndefined();
@@ -250,7 +250,7 @@ describe("MeResponse in mock mode and without encryption key", () => {
       available: true,
       keySource: "server",
       userKeyLast4: null,
-      model: "kimi-k3",
+      model: "deepseek-v4.1-flash",
     });
   });
 

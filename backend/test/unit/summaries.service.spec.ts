@@ -237,7 +237,7 @@ describe("SummariesService", () => {
         expect(error.details).toEqual({ fields: ["text"] });
       }
       const missing = captureValidateError(() =>
-        h.service.validateInput({ outputLanguage: "auto", provider: "opencode", model: "kimi-k3" }),
+        h.service.validateInput({ outputLanguage: "auto", provider: "opencode", model: "deepseek-v4.1-flash" }),
       );
       expect(missing.code).toBe("VALIDATION_ERROR");
       expect(missing.details).toEqual({ fields: ["text"] });
@@ -356,7 +356,7 @@ describe("SummariesService", () => {
         summary: "Cached summary",
         tasksJson: [{ title: "Cached task", owner: "Anya", deadline: "Friday" }],
         provider: "opencode",
-        model: "kimi-k3",
+        model: "deepseek-v4.1-flash",
         outputLanguage: "ru",
         detectedLanguage: "de",
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -376,7 +376,7 @@ describe("SummariesService", () => {
           text: "  cached\r\ntext  ",
           outputLanguage: "ru",
           provider: "opencode",
-          model: "kimi-k3",
+          model: "deepseek-v4.1-flash",
         }),
         { requestId: "req-hit" },
       );
@@ -386,7 +386,7 @@ describe("SummariesService", () => {
         tasks: [{ title: "Cached task", owner: "Anya", deadline: "Friday" }],
         meta: {
           provider: "opencode",
-          model: "kimi-k3",
+          model: "deepseek-v4.1-flash",
           outputLanguage: "ru",
           detectedLanguage: "de",
           cached: true,
@@ -400,7 +400,7 @@ describe("SummariesService", () => {
         "cached\ntext",
         "ru",
         "opencode",
-        "kimi-k3",
+        "deepseek-v4.1-flash",
       );
       expect(h.cache.lookup).toHaveBeenCalledWith(user.id, "cache-key-1");
       expect(h.quota.getUsage).toHaveBeenCalledWith(user.id);
@@ -417,7 +417,7 @@ describe("SummariesService", () => {
         requestId: "req-hit",
         userId: user.id,
         provider: "opencode",
-        model: "kimi-k3",
+        model: "deepseek-v4.1-flash",
         cache: "hit",
         outcome: "success",
         usedOwnKey: false,
@@ -480,7 +480,7 @@ describe("SummariesService", () => {
           text: rawInputText,
           outputLanguage: "en",
           provider: "opencode",
-          model: "kimi-k3",
+          model: "deepseek-v4.1-flash",
         }),
         { requestId: "req-success" },
       );
@@ -499,7 +499,7 @@ describe("SummariesService", () => {
         normalizedTranscript,
         "en",
         "opencode",
-        "kimi-k3",
+        "deepseek-v4.1-flash",
       );
       expect(h.cache.lookup).toHaveBeenCalledWith(user.id, "cache-key-1");
       expect(h.keyResolver.resolve).toHaveBeenCalledTimes(1);
@@ -513,7 +513,7 @@ describe("SummariesService", () => {
       expect(h.adapter.generateSummary).toHaveBeenCalledWith({
         systemPrompt: buildSystemPrompt("en"),
         userPrompt: buildUserPrompt(normalizedTranscript),
-        model: "kimi-k3",
+        model: "deepseek-v4.1-flash",
         maxTokens: SUMMARY_MAX_TOKENS,
         timeoutMs: h.config.aiTimeoutMs,
         apiKey: SERVER_KEY,
@@ -530,7 +530,7 @@ describe("SummariesService", () => {
         summary: "Summary text",
         tasks: expectedTasks,
         provider: "opencode",
-        model: "kimi-k3",
+        model: "deepseek-v4.1-flash",
         outputLanguage: "en",
         detectedLanguage: "en",
       });
@@ -542,7 +542,7 @@ describe("SummariesService", () => {
         tasks: expectedTasks,
         meta: {
           provider: "opencode",
-          model: "kimi-k3",
+          model: "deepseek-v4.1-flash",
           outputLanguage: "en",
           detectedLanguage: "en",
           cached: false,
@@ -559,7 +559,7 @@ describe("SummariesService", () => {
         requestId: "req-success",
         userId: user.id,
         provider: "opencode",
-        model: "kimi-k3",
+        model: "deepseek-v4.1-flash",
         cache: "miss",
         outcome: "success",
         usedOwnKey: false,
@@ -614,7 +614,7 @@ describe("SummariesService", () => {
         tasks: [{ title: "Task", owner: "Anya", deadline: null }],
         meta: {
           provider: "opencode",
-          model: "kimi-k3",
+          model: "deepseek-v4.1-flash",
           outputLanguage: "auto",
           detectedLanguage: "en",
           cached: false,
@@ -638,7 +638,7 @@ describe("SummariesService", () => {
       expect(events[0]).toMatchObject({
         event: "summary_outcome",
         provider: "opencode",
-        model: "kimi-k3",
+        model: "deepseek-v4.1-flash",
         cache: "miss",
         outcome: "success",
         usedOwnKey: true,
@@ -689,7 +689,7 @@ describe("SummariesService", () => {
           requestId: "req-fail",
           userId: user.id,
           provider: "opencode",
-          model: "kimi-k3",
+          model: "deepseek-v4.1-flash",
           cache: "miss",
           outcome: code,
         });
@@ -830,7 +830,7 @@ describe("SummariesService", () => {
           event: "summary_outcome",
           requestId: "req-invalid",
           provider: "opencode",
-          model: "kimi-k3",
+          model: "deepseek-v4.1-flash",
           cache: "miss",
           outcome: "AI_INVALID_RESPONSE",
         });
@@ -877,7 +877,7 @@ describe("SummariesService", () => {
         tasks: [{ title: "Task", owner: "Anya", deadline: null }],
         meta: {
           provider: "opencode",
-          model: "kimi-k3",
+          model: "deepseek-v4.1-flash",
           outputLanguage: "auto",
           detectedLanguage: "en",
           cached: false,
@@ -899,7 +899,7 @@ describe("SummariesService", () => {
         requestId: "req-cache-fail",
         userId: user.id,
         provider: "opencode",
-        model: "kimi-k3",
+        model: "deepseek-v4.1-flash",
         errorName: "Error",
       });
       expect(stdoutEvents()).toContainEqual(
@@ -968,7 +968,7 @@ describe("SummariesService", () => {
         event: "summary_outcome",
         requestId: "req-quota",
         provider: "opencode",
-        model: "kimi-k3",
+        model: "deepseek-v4.1-flash",
         cache: "miss",
         outcome: "QUOTA_EXCEEDED",
       });

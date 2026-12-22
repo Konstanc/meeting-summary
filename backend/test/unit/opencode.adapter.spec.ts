@@ -25,7 +25,7 @@ const BASE_URL = TEST_OPENCODE_BASE_URL;
 const INPUT: GenerateSummaryInput = {
   systemPrompt: "SYSTEM PROMPT",
   userPrompt: "<transcript>\nhello meeting\n</transcript>",
-  model: "kimi-k3",
+  model: "deepseek-v4.1-flash",
   maxTokens: 4096,
   timeoutMs: 5000,
   apiKey: "oc_sk_test_secret_api_key",

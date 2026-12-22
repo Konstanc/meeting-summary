@@ -32,13 +32,21 @@ describe("logged-in language switching", () => {
     const textarea = screen.getByLabelText("Meeting transcript");
     fireEvent.change(textarea, { target: { value: "Keep this text" } });
 
-    const select = screen.getByLabelText("Language");
-    await user.selectOptions(select, "ru");
+    const trigger = screen.getByRole("button", { name: "Language: English" });
+    expect(trigger.textContent).toBe("");
+    await user.click(trigger);
+    const options = screen.getAllByRole("menuitemradio");
+    expect(options).toHaveLength(2);
+    for (const option of options) {
+      expect(option.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+    }
+    await user.click(screen.getByRole("menuitemradio", { name: "Русский" }));
 
     expect(document.documentElement.lang).toBe("ru");
     expect(await screen.findByLabelText("Текст встречи")).toHaveValue("Keep this text");
     expect(screen.getByRole("button", { name: "Создать конспект" })).toBeInTheDocument();
-    expect(select).toBeDisabled();
+    expect(trigger).toBeDisabled();
+    expect(trigger).toHaveAttribute("aria-label", "Язык: Русский");
     const patchRequest = controller.requests.find((r) => r.url === "/api/users/me");
     expect(patchRequest?.body).toEqual({ uiLanguage: "ru" });
     expect(patchRequest?.headers["content-type"]).toBe("application/json");
@@ -46,8 +54,8 @@ describe("logged-in language switching", () => {
     await act(async () => {
       patchDeferred.resolve({ status: 200, body: createMe({ uiLanguage: "ru" }) });
     });
-    await waitFor(() => expect(select).toBeEnabled());
-    expect(select).toHaveValue("ru");
+    await waitFor(() => expect(trigger).toBeEnabled());
+    expect(trigger).toHaveAttribute("aria-label", "Язык: Русский");
     expect(window.localStorage.getItem("ms.preauth.uiLanguage")).toBeNull();
   });
 
@@ -62,15 +70,16 @@ describe("logged-in language switching", () => {
           : null,
     });
     await screen.findByLabelText("Meeting transcript");
-    const select = screen.getByLabelText("Language");
-    await user.selectOptions(select, "ru");
+    const trigger = screen.getByRole("button", { name: "Language: English" });
+    await user.click(trigger);
+    await user.click(screen.getByRole("menuitemradio", { name: "Русский" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Could not change the interface language.");
     expect(alert).toHaveTextContent("Something went wrong on the server. Please try again.");
-    expect(select).toHaveAttribute("aria-invalid", "true");
-    expect(select.getAttribute("aria-describedby")).toBe(alert.id);
-    await waitFor(() => expect(select).toHaveValue("en"));
+    expect(trigger).toHaveAttribute("aria-invalid", "true");
+    expect(trigger.getAttribute("aria-describedby")).toBe(alert.id);
+    await waitFor(() => expect(trigger).toHaveAttribute("aria-label", "Language: English"));
     expect(document.documentElement.lang).toBe("en");
     expect(screen.getByLabelText("Meeting transcript")).toBeInTheDocument();
     expect(window.localStorage.getItem("ms.preauth.uiLanguage")).toBeNull();
@@ -90,8 +99,9 @@ describe("logged-in language switching", () => {
     });
     // Profile language (ru) wins after boot.
     await screen.findByLabelText("Текст встречи");
-    const select = screen.getByLabelText("Язык");
-    await user.selectOptions(select, "en");
+    const trigger = screen.getByRole("button", { name: "Язык: Русский" });
+    await user.click(trigger);
+    await user.click(screen.getByRole("menuitemradio", { name: "English" }));
 
     // 401 clears auth and redirects to /login using the logged-out initial
     // language (en), not a rollback to the previous profile language (ru).
@@ -101,7 +111,7 @@ describe("logged-in language switching", () => {
     expect(window.localStorage.getItem("ms.preauth.uiLanguage")).toBeNull();
   });
 
-  it("switches language from the Settings profile selector and keeps both selectors in sync", async () => {
+  it("offers only the header language selector on Settings", async () => {
     const user = userEvent.setup();
     const patchDeferred = deferred<MockRouteResult>();
     renderApp({
@@ -113,11 +123,13 @@ describe("logged-in language switching", () => {
           : null,
     });
     await screen.findByRole("heading", { name: "Settings" });
-    const profileLanguage = screen.getByLabelText("Interface language");
-    const headerLanguage = screen.getByLabelText("Language");
+    expect(
+      screen.queryByRole("button", { name: /Interface language/ }),
+    ).not.toBeInTheDocument();
+    const headerLanguage = screen.getByRole("button", { name: "Language: English" });
 
-    await user.selectOptions(profileLanguage, "ru");
-    expect(profileLanguage).toBeDisabled();
+    await user.click(headerLanguage);
+    await user.click(screen.getByRole("menuitemradio", { name: "Русский" }));
     expect(headerLanguage).toBeDisabled();
     expect(await screen.findByRole("heading", { name: "Настройки" })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("ru");
@@ -125,9 +137,8 @@ describe("logged-in language switching", () => {
     await act(async () => {
       patchDeferred.resolve({ status: 200, body: createMe({ uiLanguage: "ru" }) });
     });
-    await waitFor(() => expect(profileLanguage).toBeEnabled());
-    expect(profileLanguage).toHaveValue("ru");
-    expect(headerLanguage).toHaveValue("ru");
+    await waitFor(() => expect(headerLanguage).toBeEnabled());
+    expect(headerLanguage).toHaveAttribute("aria-label", "Язык: Русский");
   });
 
   it("merges concurrent language and provider-key responses without overwriting each other", async () => {
@@ -150,13 +161,14 @@ describe("logged-in language switching", () => {
     await screen.findByRole("heading", { name: "Settings" });
     const providerInput = screen.getByLabelText("OpenCode API key");
     const saveButton = screen.getByRole("button", { name: "Save key" });
-    const languageSelect = screen.getByLabelText("Interface language") as HTMLSelectElement;
+    const languageTrigger = screen.getByRole("button", { name: "Language: English" });
 
     fireEvent.change(providerInput, { target: { value: "sk-own-key-1234" } });
     await user.click(saveButton);
-    await user.selectOptions(languageSelect, "ru");
+    await user.click(languageTrigger);
+    await user.click(screen.getByRole("menuitemradio", { name: "Русский" }));
     expect(providerInput).toBeDisabled();
-    expect(languageSelect).toBeDisabled();
+    expect(languageTrigger).toBeDisabled();
     expect(document.documentElement.lang).toBe("ru");
 
     // The provider response was built before the language PATCH: it must not
@@ -173,7 +185,7 @@ describe("logged-in language switching", () => {
     });
     await waitFor(() => expect(providerInput).toBeEnabled());
     expect(screen.getByTestId("provider-status-opencode")).toHaveTextContent("••••1234");
-    expect(languageSelect).toHaveValue("ru");
+    expect(languageTrigger).toHaveAttribute("aria-label", "Язык: Русский");
     expect(document.documentElement.lang).toBe("ru");
 
     // The language response still says server key; merging only uiLanguage
@@ -184,9 +196,44 @@ describe("logged-in language switching", () => {
         body: createMe({ uiLanguage: "ru" }),
       });
     });
-    await waitFor(() => expect(languageSelect).toBeEnabled());
-    expect(languageSelect).toHaveValue("ru");
+    await waitFor(() => expect(languageTrigger).toBeEnabled());
+    expect(languageTrigger).toHaveAttribute("aria-label", "Язык: Русский");
     expect(screen.getByTestId("provider-status-opencode")).toHaveTextContent("••••1234");
     expect(document.documentElement.lang).toBe("ru");
+  });
+
+  it("supports keyboard navigation and moves focus past the switcher on Tab", async () => {
+    const user = userEvent.setup();
+    renderApp({
+      initialPath: "/",
+      me: createMe({ uiLanguage: "en" }),
+      handler: () => null,
+    });
+    await screen.findByLabelText("Meeting transcript");
+    const trigger = screen.getByRole("button", { name: "Language: English" });
+    trigger.focus();
+
+    await user.keyboard("{ArrowDown}");
+    const options = screen.getAllByRole("menuitemradio");
+    expect(options[0]).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(options[1]).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(options[0]).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(options[1]).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(options[0]).toHaveFocus();
+    await user.hover(options[1]);
+    expect(options[0]).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+
+    await user.keyboard("{ArrowUp}");
+    expect(screen.getAllByRole("menuitemradio")[1]).toHaveFocus();
+    await user.keyboard("{Tab}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Log out" })).toHaveFocus();
   });
 });

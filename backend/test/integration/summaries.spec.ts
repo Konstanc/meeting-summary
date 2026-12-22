@@ -93,7 +93,7 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
       ],
       meta: {
         provider: "opencode",
-        model: "kimi-k3",
+        model: "deepseek-v4.1-flash",
         outputLanguage: "auto",
         detectedLanguage: "en",
         cached: false,
@@ -105,7 +105,7 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
     expect(stub.callCount).toBe(1);
     const input = stub.calls[0];
     expect(input.apiKey).toBe("server-opencode-test-key");
-    expect(input.model).toBe("kimi-k3");
+    expect(input.model).toBe("deepseek-v4.1-flash");
     expect(input.timeoutMs).toBe(5000);
     expect(input.maxTokens).toBeGreaterThanOrEqual(4000);
     expect(input.systemPrompt).toContain("Detect the language of the meeting transcript");
@@ -266,7 +266,7 @@ describe("Summaries HTTP flow, cache, quota, failures, and key resolution", () =
     expect(ignoredExtras.status).toBe(200);
     expect(ignoredExtras.body.meta).toMatchObject({
       provider: "opencode",
-      model: "kimi-k3",
+      model: "deepseek-v4.1-flash",
       cached: true,
     });
     expect(stub.callCount).toBe(4);

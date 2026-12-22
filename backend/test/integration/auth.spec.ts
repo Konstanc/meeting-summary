@@ -41,7 +41,7 @@ describe("Authentication and sessions", () => {
       available: true,
       keySource: "server",
       userKeyLast4: null,
-      model: "kimi-k3",
+      model: "deepseek-v4.1-flash",
     });
     expect(res.body.preferredProvider).toBeUndefined();
     expect(res.body.preferredModel).toBeUndefined();

@@ -180,7 +180,7 @@ Vercel deployment model: **one Vercel project** at the repository root.
 - **FR-AI-1 (MUST)** The only supported AI provider is **OpenCode**, accessed through its OpenAI-compatible Chat Completions API. The provider and model are fixed server-side (`provider = "opencode"`; model from `OPENCODE_MODEL`; base URL from `OPENCODE_BASE_URL`). OpenCode is used instead of the three providers named in the base spec because the author cannot use the other provider subscriptions. There is **no provider or model selection** in the UI, profile, or summary request; the client cannot choose another provider or model.
 - **FR-AI-2 (MUST)** Provider adapter interface is uniform, e.g. `generateSummary({ systemPrompt, userPrompt, model, maxTokens, timeoutMs, apiKey }) → { text, usage }`. OpenAI-compatible request/response handling lives only in the `OpenCodeAdapter`. Summary business logic is provider-agnostic.
 - **FR-AI-3 (MUST)** Fixed model and availability:
-  - The model is configured once per deployment via `OPENCODE_MODEL` (trimmed, non-empty; default `kimi-k3`, a placeholder that operators may change). It is not user-selectable. There is no model allowlist or model picker.
+  - The model is configured once per deployment via `OPENCODE_MODEL` (trimmed, non-empty; default `deepseek-v4.1-flash`, a placeholder that operators may change). It is not user-selectable. There is no model allowlist or model picker.
   - `POST /api/summaries` accepts only `{ text, outputLanguage }`; any legacy `provider`/`model` fields in the body are ignored and never used. The server always uses provider `opencode` and the configured model, and returns them in response metadata.
   - `MeResponse.provider` exposes the read-only configured `model`, `available`, `keySource`, and `userKeyLast4`.
   - If OpenCode has no usable key (neither user key, server key, nor mock synthetic key), uncached requests fail with `503 PROVIDER_KEY_MISSING` (cache lookup precedes key resolution; see FR-SUM-1). Cached results are still returned.
@@ -223,7 +223,7 @@ Vercel deployment model: **one Vercel project** at the repository root.
     ],
     "meta": {
       "provider": "opencode",
-      "model": "kimi-k3",
+      "model": "deepseek-v4.1-flash",
       "outputLanguage": "auto",
       "detectedLanguage": "en",
       "cached": false,
@@ -307,7 +307,7 @@ Vercel deployment model: **one Vercel project** at the repository root.
 
 - **FR-UI-1 (MUST)** The UI is fully available in English (`en`) and Russian (`ru`): all labels, buttons, validation messages, errors, loading text, result section titles, empty-task message, quota text, settings, auth pages.
 - **FR-UI-2 (MUST)** UI language is a per-user setting persisted in the database (`users.ui_language`). It is the source of truth and follows the user across devices/browsers.
-  - Switching the language in the header/settings applies immediately without reload and persists via `PATCH /api/users/me`.
+  - Switching the language in the header applies immediately without reload and persists via `PATCH /api/users/me`.
   - On login, the stored profile language is applied, overriding browser detection.
   - Browser storage (`localStorage`) may only cache an explicit language choice on logged-out pages and serve as a first-visit hint; it must never override the logged-in user's saved setting. See §8 for rationale.
 - **FR-UI-3 (MUST)** Default UI language detection for a first-time visitor with no saved pre-auth choice: inspect `navigator.languages` in order, falling back to `[navigator.language]` if `navigator.languages` is empty. Use the first entry whose primary subtag (text before `-` or `_`, case-insensitive; e.g. `en-US`, `ru-RU`) is `en` or `ru`; if none matches, use `en`. On logged-out pages, selecting a language applies immediately and caches that explicit choice in `localStorage`. On registration, the language currently selected on the registration page is stored on the new user record: an explicit pre-auth choice takes precedence over browser detection; otherwise the browser-detected default is used.
@@ -322,9 +322,9 @@ Vercel deployment model: **one Vercel project** at the repository root.
 - **FR-UX-2 (MUST)** Accessibility basics: proper `<label>`s, keyboard-operable controls, visible focus styles, sufficient color contrast, `aria-live` for loading/errors, errors linked via `aria-describedby`/`aria-invalid`, buttons have accessible names.
 - **FR-UX-3 (MUST)** Pages/routes:
   - `/login` — "Username" + password form, link to register, language toggle.
-  - `/register` — "Username" + password form (optional confirm password), helper text stating that 3–254 non-whitespace characters are allowed and an email address may be used as the username, link to login, language toggle.
-  - `/` — workspace: header (app name, username, quota, UI language selector, Settings link, Logout), input card (textarea, counter, upload control, output language select [Auto / English / Russian], Summarize button), result area (loading/error/summary/tasks/detected language). No provider or model control is shown.
-  - `/settings` — profile info, UI language, single OpenCode API key management (add/replace/delete, read-only configured model, status: own/server/none, masked last4), link back to workspace and logout.
+  - `/register` — "Username" + password form (optional confirm password), helper text stating that 3–254 non-whitespace characters are allowed, link to login, language toggle.
+  - `/` — workspace: header (logo + app name link to `/`, username link to `/settings`, quota, flag language menu, Logout), input card (textarea, counter, upload control, output language select [Auto / English / Russian], Summarize button), result area (loading/error/summary/tasks/detected language). No provider or model control is shown.
+  - `/settings` — username shown as a `Username` label/value pair (no separate "Profile" heading), single OpenCode API key management (add/replace/delete, read-only configured model, status: own/server/none, masked last4), header with logo link back to workspace, flag language menu, and logout. There are no separate navigation links or settings-page language control.
 - **FR-UX-4 (SHOULD)** First visit to workspace shows no example auto-filled; an optional short helper placeholder describes what to paste. (Placeholder examples must not be counted as text.)
 
 ---
@@ -355,7 +355,7 @@ All endpoints are under `/api`. JSON in/out.
     "available": true,
     "keySource": "server",
     "userKeyLast4": null,
-    "model": "kimi-k3"
+    "model": "deepseek-v4.1-flash"
   },
   "usage": { "limit": 20, "used": 1, "remaining": 19 },
   "limits": { "maxInputChars": 20000, "outputLanguages": ["auto", "en", "ru"] }
@@ -533,7 +533,7 @@ Backend (`.env` locally; Vercel Project → Settings → Environment Variables):
 | `SESSION_COOKIE_SECURE` / `NODE_ENV` | no | `NODE_ENV=production` → Secure | Cookie security behavior |
 | `ENCRYPTION_KEY` | yes (prod) | — | Base64-encoded 32-byte key for AES-256-GCM encryption of the user OpenCode key |
 | `OPENCODE_API_KEY` | for server-key generation | — | Server OpenCode API key. `AI_MOCK_MODE=true` can stand in locally; never logged |
-| `OPENCODE_MODEL` | no | `kimi-k3` (placeholder example) | Fixed model sent to the OpenAI-compatible endpoint; not user-selectable. Set to a model available to the configured key(s) |
+| `OPENCODE_MODEL` | no | `deepseek-v4.1-flash` (placeholder example) | Fixed model sent to the OpenAI-compatible endpoint; not user-selectable. Set to a model available to the configured key(s) |
 | `OPENCODE_BASE_URL` | no | `https://opencode.ai/inference/go/openai/v1` | Fixed OpenCode OpenAI-compatible API base URL (Go endpoint by default; set to `https://opencode.ai/inference/openai/v1` for Console pay-as-you-go or another compatible endpoint) |
 | `DEFAULT_REQUEST_LIMIT` | no | `20` | Quota for newly registered users (provisional — to be reviewed, see §14) |
 | `MAX_INPUT_CHARS` | no | `20000` | Max transcript length (JavaScript string `.length`) |
@@ -545,7 +545,7 @@ Backend (`.env` locally; Vercel Project → Settings → Environment Variables):
 Frontend: no build-time API URL variable is needed. The SPA always calls the relative path `/api`; locally Vite's dev server proxies `/api` to `http://localhost:3000`; on Vercel the SPA and API share the same origin.
 
 - Config is validated at startup (fail fast with a clear message if required vars missing, `ENCRYPTION_KEY` is not 32 bytes, `OPENCODE_MODEL`/`OPENCODE_BASE_URL` are invalid, or `AI_MOCK_MODE=true` with `NODE_ENV=production`).
-- OpenCode is used as the single provider because the author cannot use the other provider subscriptions from the base spec. The default `OPENCODE_MODEL` (`kimi-k3`) is an example and may become unavailable; operators must set it to a model currently available to their OpenCode key and compatible with the OpenAI-compatible endpoint. The default base URL targets the OpenCode Go endpoint because the author has that subscription; override `OPENCODE_BASE_URL` if using a different OpenCode plan/endpoint.
+- OpenCode is used as the single provider because the author cannot use the other provider subscriptions from the base spec. The default `OPENCODE_MODEL` (`deepseek-v4.1-flash`) is an example and may become unavailable; operators must set it to a model currently available to their OpenCode key and compatible with the OpenAI-compatible endpoint. The default base URL targets the OpenCode Go endpoint because the author has that subscription; override `OPENCODE_BASE_URL` if using a different OpenCode plan/endpoint.
 - Backend `.env.example` must be committed; real `.env` files are gitignored. The frontend needs no env file.
 
 ---
@@ -600,7 +600,7 @@ Frontend: no build-time API URL variable is needed. The SPA always calls the rel
   - OpenCode key availability: Settings shows server/user/unavailable status; a cache hit is rendered or `PROVIDER_KEY_MISSING` is shown with guidance; there is no provider switch control.
   - UI language switch changes visible strings, persists via PATCH, updates `<html lang>`; browser language default detection uses the first supported (`en`/`ru`) entry in `navigator.languages` and falls back to `en` (e.g. `de-DE` then `ru-RU` → `ru`); an explicit pre-auth choice overrides browser detection when registering.
   - Auth forms validation and API error display (username; email-shaped usernames accepted, non-whitespace 3–254 characters); redirect behavior for protected routes.
-  - Settings page OpenCode API key add/replace/delete with masked status; no provider/model preference controls.
+  - Settings page shows the username under a `Username` label without a "Profile" heading; OpenCode API key add/replace/delete with masked status; no provider/model preference controls.
 - **TEST-4 (SHOULD)** Playwright E2E happy path (register → summarize with mock AI → result → cache hit → quota decrement visible → logout), plus auth redirect and error/retry. Optional if time-constrained, but recommended.
 - **TEST-5 (MUST)** `npm test` (root) runs all unit/component tests and backend integration tests. Tests must not require real AI keys or network access.
 - **TEST-6 (MUST)** CI-friendly: tests produce deterministic results; DB test setup (including migrations) documented. (A GitHub Actions workflow is optional/SHOULD.)

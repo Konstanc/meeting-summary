@@ -6,13 +6,10 @@ import { useAuth } from "../auth/AuthContext";
 import { localizeError } from "../i18n/errors";
 import { usePending } from "../lib/usePending";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { Logo } from "./Logo";
 import { Spinner } from "./Spinner";
 
-interface HeaderProps {
-  current: "workspace" | "settings";
-}
-
-export function Header({ current }: HeaderProps) {
+export function Header() {
   const { t } = useTranslation();
   const { me, logout } = useAuth();
   const navigate = useNavigate();
@@ -38,47 +35,33 @@ export function Header({ current }: HeaderProps) {
       <header className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
         <Link
           to="/"
-          className="text-lg font-semibold text-slate-900 hover:text-indigo-700"
+          className="inline-flex items-center gap-2.5 rounded-md text-lg font-semibold text-slate-900 hover:text-indigo-700"
         >
-          {t("common.appName")}
+          <Logo className="h-8 w-8" />
+          <span>{t("common.appName")}</span>
         </Link>
 
-        <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="text-sm font-medium text-slate-700" data-testid="header-username">
+        <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <Link
+            to="/settings"
+            aria-label={t("navigation.settingsForUser", { username: me.username })}
+            className="rounded font-medium text-slate-700 hover:text-indigo-700 hover:underline"
+            data-testid="header-username"
+          >
             {me.username}
-          </span>
+          </Link>
           <span
-            className="text-sm text-slate-700"
+            className="text-slate-700"
             data-testid="quota-display"
             aria-live="polite"
           >
             {t("quota.remaining", { remaining: me.usage.remaining, limit: me.usage.limit })}
           </span>
-          <LanguageSwitcher id="header-language-switcher" labelKey="language.short" />
-        </div>
-
-        <nav
-          aria-label={t("navigation.label")}
-          className="flex w-full flex-wrap items-center gap-3 text-sm sm:w-auto"
-        >
-          <Link
-            to="/"
-            aria-current={current === "workspace" ? "page" : undefined}
-            className={`rounded px-1 py-0.5 font-medium hover:text-indigo-700 ${
-              current === "workspace" ? "text-indigo-700 underline" : "text-slate-700"
-            }`}
-          >
-            {t("navigation.workspace")}
-          </Link>
-          <Link
-            to="/settings"
-            aria-current={current === "settings" ? "page" : undefined}
-            className={`rounded px-1 py-0.5 font-medium hover:text-indigo-700 ${
-              current === "settings" ? "text-indigo-700 underline" : "text-slate-700"
-            }`}
-          >
-            {t("navigation.settings")}
-          </Link>
+          <LanguageSwitcher
+            id="header-language-switcher"
+            labelKey="language.short"
+            variant="flag"
+          />
           <button
             type="button"
             onClick={handleLogout}
@@ -89,7 +72,7 @@ export function Header({ current }: HeaderProps) {
             {logoutPending && <Spinner />}
             <span>{t("navigation.logout")}</span>
           </button>
-        </nav>
+        </div>
       </header>
 
       {logoutErrorCode && (

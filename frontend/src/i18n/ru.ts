@@ -24,9 +24,7 @@ export const ru: Translations = {
       "Достигнут лимит запросов. Добавьте собственный API-ключ OpenCode в настройках. Кэшированные результаты по-прежнему доступны.",
   },
   navigation: {
-    label: "Основная навигация",
-    workspace: "Рабочая область",
-    settings: "Настройки",
+    settingsForUser: "Настройки для {{username}}",
     logout: "Выйти",
     loggingOut: "Выход…",
     logoutFailed: "Не удалось выйти из системы.",
@@ -36,7 +34,7 @@ export const ru: Translations = {
     registerTitle: "Создание аккаунта",
     usernameLabel: "Имя пользователя",
     usernameHelper:
-      "От 3 до 254 символов без пробелов. В качестве имени пользователя можно использовать email.",
+      "От 3 до 254 символов без пробелов.",
     passwordLabel: "Пароль",
     passwordHelper: "От 8 до 72 символов.",
     confirmPasswordLabel: "Подтвердите пароль (необязательно)",
@@ -102,7 +100,6 @@ export const ru: Translations = {
   },
   settings: {
     title: "Настройки",
-    profileHeading: "Профиль",
     keysHeading: "API-ключ OpenCode",
     keysNote:
       "OpenCode — единственный AI-провайдер. Собственный API-ключ OpenCode заменяет серверный ключ. Запросы с собственным ключом не ограничены и не учитываются в квоте. Ключ проверяется только на формат и хранится в зашифрованном виде.",

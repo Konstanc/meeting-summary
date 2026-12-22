@@ -26,7 +26,7 @@ export function defaultTestEnv(): Record<string, string | undefined> {
     SESSION_COOKIE_SECURE: "false",
     ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
     OPENCODE_API_KEY: "server-opencode-test-key",
-    OPENCODE_MODEL: "kimi-k3",
+    OPENCODE_MODEL: "deepseek-v4.1-flash",
     OPENCODE_BASE_URL: "https://opencode.ai/inference/go/openai/v1",
     DEFAULT_REQUEST_LIMIT: "20",
     MAX_INPUT_CHARS: "20000",

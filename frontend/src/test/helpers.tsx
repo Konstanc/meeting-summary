@@ -132,7 +132,7 @@ export function createMe(overrides: Partial<MeResponse> = {}): MeResponse {
       available: true,
       keySource: "server",
       userKeyLast4: null,
-      model: "kimi-k3",
+      model: "deepseek-v4.1-flash",
     },
     usage: { limit: 20, used: 1, remaining: 19 },
     limits: { maxInputChars: 20000, outputLanguages: ["auto", "en", "ru"] },
@@ -163,7 +163,7 @@ type SummaryResponseOverrides = Omit<Partial<SummaryResponse>, "meta"> & {
 export function createSummaryResponse(overrides: SummaryResponseOverrides = {}): SummaryResponse {
   const meta: SummaryMeta = {
     provider: "opencode",
-    model: "kimi-k3",
+    model: "deepseek-v4.1-flash",
     outputLanguage: "auto",
     detectedLanguage: "en",
     cached: false,

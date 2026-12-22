@@ -41,7 +41,7 @@ The application is configured to deploy as **one Vercel project** at the reposit
 - **Grounded output:** The response contains a short summary and a task list. Owners and deadlines are returned as `null` when they were not explicitly stated for that task; the model is instructed never to invent tasks, owners, deadlines, or facts, and never to infer a task deadline from an unrelated date such as a project release date.
 - **Single fixed provider and model:** OpenCode is accessed through its OpenAI-compatible Chat Completions API (`OPENCODE_BASE_URL`, Go endpoint by default because the author has an OpenCode Go subscription). `OPENCODE_MODEL` sets the one model used for every request; there are no provider/model selects or profile preferences, and legacy `provider`/`model` fields in summary requests are ignored.
 - **Output language:** `auto` (write in the transcript's language), `en`, or `ru`. The transcript's source language is reported by the AI as `detectedLanguage` (normalized, with `und` fallback) and returned with the result, including on cache hits. There is no local language-detection library.
-- **Fixed model:** `OPENCODE_MODEL` (default `kimi-k3`, a placeholder operators may change) selects the single model sent to the OpenCode OpenAI-compatible endpoint.
+- **Fixed model:** `OPENCODE_MODEL` (default `deepseek-v4.1-flash`, a placeholder operators may change) selects the single model sent to the OpenCode OpenAI-compatible endpoint.
 - **Own OpenCode key:** In Settings a user can add, replace, or delete one OpenCode API key via `/api/users/me/provider-key`. The key is format-validated only, encrypted at rest with AES-256-GCM using `ENCRYPTION_KEY`, and never returned. `MeResponse.provider` exposes only `keySource`, `available`, `userKeyLast4`, and the read-only configured `model`.
 - **Quota:** Each user has a request limit (default `20`, stored at registration from `DEFAULT_REQUEST_LIMIT`). Only a successful, non-cached generation made with a server key (including the mock synthetic server key) consumes one unit. Cache hits, failures, and own-key requests consume nothing. Reservation and refund are atomic SQL operations.
 - **Cache:** Identical requests by the same user return the stored result with `meta.cached: true`, no key resolution, no quota change, and no provider call. Cache lives in PostgreSQL and survives restarts; it is per-user and has a configurable TTL (default 720 hours / 30 days). Only validated successes are cached.
@@ -74,9 +74,9 @@ The frontend is a single-page application with four routes:
 | Route | Access | Purpose |
 |---|---|---|
 | `/login` | Logged-out only | Username + password login form (only presence is validated client-side; registration format/length rules are not applied), link to `/register`, language selector. Successful login returns the user to the originally requested internal path (for example `/settings`) or `/`. |
-| `/register` | Logged-out only | Username, password, optional confirm password, helper text stating 3–254 non-whitespace characters and that an email address may be used as the username. Sends the current page language as `uiLanguage`. |
+| `/register` | Logged-out only | Username, password, optional confirm password, helper text stating 3–254 non-whitespace characters. Sends the current page language as `uiLanguage`. |
 | `/` | Protected | Workspace: header, quota guidance when relevant, transcript input and upload, output-language selector, Summarize button, loading/error/result areas. |
-| `/settings` | Protected | Profile settings: username, UI language switch, and one OpenCode API key card showing the read-only configured model (status, masked last-4, add/replace, delete). |
+| `/settings` | Protected | Settings: username under a `Username` label (no `Profile` heading) and one OpenCode API key card showing the read-only configured model (status, masked last-4, add/replace, delete). |
 
 Other routing behavior:
 
@@ -85,7 +85,7 @@ Other routing behavior:
 
 **Header (on `/` and `/settings`)**
 
-- App name link to `/`, the username, a live quota readout (`Requests left: 19 of 20` / localized), a language switch, navigation links (Workspace, Settings), and a **Log out** button.
+- Logo + app name link to `/`, the username as a link to `/settings`, a live quota readout (`Requests left: 19 of 20` / localized), a flag-only language menu, and a **Log out** button. There are no separate Workspace/Settings navigation links.
 - Logout clears local auth and navigates to `/login` only after `POST /api/auth/logout` succeeds (`204`). If logout fails, the user stays on the current page with a localized alert and Retry button; the pending state is reset in `finally`.
 
 **Workspace (`/`)**
@@ -107,8 +107,8 @@ Other routing behavior:
 
 **Settings (`/settings`)**
 
-- **Profile:** username and UI language switch (immediate apply, `PATCH /api/users/me`, revert + alert on failure). No provider/model controls.
-- **OpenCode API key:** one card showing the read-only configured model (`Model: kimi-k3` by default), a textual status (`Own key: ••••1234`, `Own key set` when last-4 is unavailable, `Server key`, or `Unavailable (no key)`), a password-type input with helper text, **Save key** (add/replace) and **Delete key** (shown when the user has a key). Saving trims and validates non-empty ≤ 512 characters client-side; both actions call `/api/users/me/provider-key` and apply the full updated `MeResponse`. A note explains that an own key overrides the server key, makes requests unlimited and uncounted, and that keys are format-checked only and stored encrypted.
+- **Username:** the username is shown as a `Username` label/value pair with no separate `Profile` heading. The UI language is switched from the header language menu (immediate apply, `PATCH /api/users/me`, revert + alert on failure). No provider/model controls.
+- **OpenCode API key:** one card showing the read-only configured model (`Model: deepseek-v4.1-flash` by default), a textual status (`Own key: ••••1234`, `Own key set` when last-4 is unavailable, `Server key`, or `Unavailable (no key)`), a password-type input with helper text, **Save key** (add/replace) and **Delete key** (shown when the user has a key). Saving trims and validates non-empty ≤ 512 characters client-side; both actions call `/api/users/me/provider-key` and apply the full updated `MeResponse`. A note explains that an own key overrides the server key, makes requests unlimited and uncounted, and that keys are format-checked only and stored encrypted.
 
 **Accessibility, layout, and security**
 
@@ -136,7 +136,7 @@ a successful request returns (with the default limit of 20, after the first gene
   ],
   "meta": {
     "provider": "opencode",
-    "model": "kimi-k3",
+    "model": "deepseek-v4.1-flash",
     "outputLanguage": "auto",
     "detectedLanguage": "en",
     "cached": false,
@@ -388,7 +388,7 @@ All endpoints are under `/api` and exchange JSON.
     "available": true,
     "keySource": "server",
     "userKeyLast4": null,
-    "model": "kimi-k3"
+    "model": "deepseek-v4.1-flash"
   },
   "usage": { "limit": 20, "used": 1, "remaining": 19 },
   "limits": { "maxInputChars": 20000, "outputLanguages": ["auto", "en", "ru"] }
@@ -556,7 +556,7 @@ The backend loads and validates all configuration once at startup through `backe
 | `SESSION_COOKIE_SECURE` | No | `true` when `NODE_ENV=production`, otherwise `false` | Boolean, accepts only `true`/`false` (case-insensitive, trimmed); any other value fails startup. Sets the `Secure` attribute on the `ms_session` cookie. |
 | `ENCRYPTION_KEY` | **Yes in production**; optional outside production | — | Base64 encoding of **exactly 32 bytes**. Required valid in production. In development/test it may be absent; if present but invalid, startup fails in every environment. If absent outside production, the server starts but saving the user OpenCode key returns `503 KEY_STORAGE_UNAVAILABLE` (deleting keys still works). Used as the AES-256-GCM key for the user key. Keep it stable: changing it makes a previously stored key undecryptable. |
 | `OPENCODE_API_KEY` | No | unset (absent) | Server OpenCode API key (`oc_sk_...`). Trimmed; empty string means absent. Used when the user has no own key. Never logged or returned. |
-| `OPENCODE_MODEL` | No | `kimi-k3` | Fixed model sent to the OpenCode OpenAI-compatible endpoint. Must be non-empty after trim or startup fails. Not user-selectable; example placeholder that operators may change. |
+| `OPENCODE_MODEL` | No | `deepseek-v4.1-flash` | Fixed model sent to the OpenCode OpenAI-compatible endpoint. Must be non-empty after trim or startup fails. Not user-selectable; example placeholder that operators may change. |
 | `OPENCODE_BASE_URL` | No | `https://opencode.ai/inference/go/openai/v1` | Fixed OpenCode OpenAI-compatible API base URL. Must be a valid http(s) URL. Default targets the Go endpoint used by the author; set `https://opencode.ai/inference/openai/v1` for Console pay-as-you-go or another compatible endpoint. |
 | `DEFAULT_REQUEST_LIMIT` | No | `20` | Non-negative base-10 integer (0 is allowed). Stored as each new user's `request_limit` at registration, so changing this later does **not** change existing users. The default 20 is provisional and should be recalibrated after measuring real token costs. |
 | `MAX_INPUT_CHARS` | No | `20000` | Positive integer. Maximum transcript length in JavaScript string `.length` (UTF-16 code units) measured on the raw text as entered/received. Enforced by the client counter/guards, the upload decoded-length check, and the server. Exposed to the UI via `MeResponse.limits.maxInputChars`. |
@@ -846,7 +846,7 @@ Set these in **Project → Settings → Environment Variables** for the Producti
 | `SESSION_COOKIE_SECURE` | `true` (or omit) | Default is `true` when `NODE_ENV=production`. Keep `true` on HTTPS deployments. |
 | `ENCRYPTION_KEY` | Base64 of 32 random bytes | **Required in production.** Generate once with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Use a dedicated production key and keep it stable: changing it makes an existing user OpenCode key unreadable until re-added. |
 | `OPENCODE_API_KEY` | Your OpenCode API key (`oc_sk_...`) | Optional; server key for OpenCode. Set it (or rely on users' own keys) to generate summaries. |
-| `OPENCODE_MODEL` | e.g. `kimi-k3` | Fixed model sent to OpenCode; set to a model available to your key/plan. Not user-selectable. |
+| `OPENCODE_MODEL` | e.g. `deepseek-v4.1-flash` | Fixed model sent to OpenCode; set to a model available to your key/plan. Not user-selectable. |
 | `OPENCODE_BASE_URL` | `https://opencode.ai/inference/go/openai/v1` | OpenAI-compatible base URL. Default is the OpenCode Go endpoint because the author has Go; use `https://opencode.ai/inference/openai/v1` for Console pay-as-you-go or another compatible endpoint. |
 | `DEFAULT_REQUEST_LIMIT` | `20` (provisional) | Quota stored on newly registered users. Changing it does not change existing users; update existing rows directly if needed (see [6.7](#67-step-6-smoke-test-checklist-with-curl)). |
 | `MAX_INPUT_CHARS` | `20000` | Raw transcript character limit (JavaScript `.length`). |
@@ -858,7 +858,7 @@ Set these in **Project → Settings → Environment Variables** for the Producti
 
 Notes:
 
-- The default `OPENCODE_MODEL` (`kimi-k3`) and `OPENCODE_BASE_URL` are examples for the author's OpenCode Go subscription; OpenCode is used instead of OpenAI/Anthropic/DeepSeek because the author cannot use those other provider subscriptions. Set `OPENCODE_MODEL` to a model currently offered to your key/plan (the Go endpoint generally requires Go models).
+- The default `OPENCODE_MODEL` (`deepseek-v4.1-flash`) and `OPENCODE_BASE_URL` are examples for the author's OpenCode Go subscription; OpenCode is used instead of OpenAI/Anthropic/DeepSeek because the author cannot use those other provider subscriptions. Set `OPENCODE_MODEL` to a model currently offered to your key/plan (the Go endpoint generally requires Go models).
 - Redeploy after adding or changing environment variables.
 - Use a separate set of credentials/database for Preview deployments if you enable them, so preview traffic cannot touch production data.
 
@@ -1043,7 +1043,7 @@ curl -sS -b "$COOKIES" -X PUT \
   "$BASE/api/users/me/provider-key"
 ```
 
-Expected: `200` with the full updated `MeResponse`; `provider` shows `"keySource":"user"`, `"available":true`, `"model":"kimi-k3"` (or your configured model), and `"userKeyLast4":"1234"` (last 4 characters when the trimmed key length is ≥ 8). The response never contains the plaintext key, ciphertext, IV, or auth tag. The database row holds only base64 ciphertext, IV, tag, and last-4, and never plaintext.
+Expected: `200` with the full updated `MeResponse`; `provider` shows `"keySource":"user"`, `"available":true`, `"model":"deepseek-v4.1-flash"` (or your configured model), and `"userKeyLast4":"1234"` (last 4 characters when the trimmed key length is ≥ 8). The response never contains the plaintext key, ciphertext, IV, or auth tag. The database row holds only base64 ciphertext, IV, tag, and last-4, and never plaintext.
 
 A summary request now uses the own key: `meta.usedOwnKey: true`, and `requestsRemaining` is unchanged. If the stored key cannot be decrypted (for example after an `ENCRYPTION_KEY` change), that request returns `500 PROVIDER_KEY_UNREADABLE` and does not fall back to the server key; delete and re-add the key to recover.
 
@@ -1240,7 +1240,7 @@ This repository contains the complete Vercel configuration, build scripts, start
 ### 7.12 Fixed OpenCode provider and model
 
 - The only AI provider is `opencode`, accessed through its OpenAI-compatible Chat Completions endpoint at `OPENCODE_BASE_URL` (default `https://opencode.ai/inference/go/openai/v1`, the OpenCode Go endpoint used by the author). OpenCode is used instead of the base spec's OpenAI/Anthropic/DeepSeek providers because the author cannot use those other provider subscriptions.
-- The model is fixed server-side by `OPENCODE_MODEL` (default placeholder `kimi-k3`) and exposed read-only as `MeResponse.provider.model`. There is no model allowlist, model picker, provider picker, `preferredProvider`, or `preferredModel`.
+- The model is fixed server-side by `OPENCODE_MODEL` (default placeholder `deepseek-v4.1-flash`) and exposed read-only as `MeResponse.provider.model`. There is no model allowlist, model picker, provider picker, `preferredProvider`, or `preferredModel`.
 - `POST /api/summaries` accepts `{ text, outputLanguage }`; legacy `provider`/`model` fields are ignored. `PATCH /api/users/me` accepts only `{ uiLanguage? }`; removed/unknown fields are ignored.
 - If OpenCode has no usable key (`available: false`), cached results still work; an uncached request returns `PROVIDER_KEY_MISSING`. Summarize is never blocked by key availability.
 
@@ -1437,7 +1437,7 @@ The same normalized transcript (after trimming and LF normalization, before deli
 - **Serverless/timeout limits.** One function serves all API routes and has `maxDuration: 60` with a 30 s default AI timeout. On plans or configurations with lower function duration, lower `AI_TIMEOUT_MS` accordingly; long-running or streaming responses are not supported.
 - **Validation relies on shared types plus manual guards, not a validation library/DTO layer.** Not every malformed shape gets field-level detail (unexpected shapes may surface as generic `VALIDATION_ERROR`). This is acceptable for a first-party API but is not a public-API schema contract.
 - **Request size is capped at 1 MB and transcripts at `MAX_INPUT_CHARS` (20,000 JS UTF-16 code units by default).** Raw text length includes whitespace, and `.length` counts UTF-16 code units, so characters outside the BMP count as two. Large transcripts, PDFs, DOCX, audio/video transcription, and OCR are unsupported; only `.txt`/`.md` files up to 256 KB raw are read client-side.
-- **The fixed OpenCode model is operator-maintained and may go stale.** The default `OPENCODE_MODEL` (`kimi-k3`) is an example and can be deprecated or unavailable on your OpenCode plan/endpoint. Operators must set it to a model available to their key and compatible with the standard OpenAI-compatible options used by the adapter. OpenCode Go usage is bounded by the subscription allowance; other subscriptions cannot be used by the author.
+- **The fixed OpenCode model is operator-maintained and may go stale.** The default `OPENCODE_MODEL` (`deepseek-v4.1-flash`) is an example and can be deprecated or unavailable on your OpenCode plan/endpoint. Operators must set it to a model available to their key and compatible with the standard OpenAI-compatible options used by the adapter. OpenCode Go usage is bounded by the subscription allowance; other subscriptions cannot be used by the author.
 - **UI constraints:** light theme only; English and Russian only; one fixed summary style; no dark mode. Custom prompt options, result editing, Markdown/PDF export, and regenerate/refresh controls are not implemented. Language display names rely on `Intl.DisplayNames` where available, otherwise the language code is shown.
 - **Pre-auth language storage scope:** `localStorage` holds only an explicit pre-auth choice on logged-out pages; browser-detected defaults are not persisted. Clearing storage only affects that pre-auth hint, never the profile setting.
 - **Limited observability:** logs are structured and allowlisted, with no analytics, metrics, tracing, alerting, or prompt/response debug logging. There is no admin dashboard.
@@ -1524,7 +1524,7 @@ Location: `backend/test/integration/*.spec.ts`; configuration: `backend/jest.int
 Harness (`backend/test/helpers/`):
 
 - `test-db.ts`: resolves `TEST_DATABASE_URL` (default local Compose test DB), enforces the `_test` suffix, applies migrations via the real `runMigrations`, and truncates `summary_cache, provider_credentials, sessions, users RESTART IDENTITY CASCADE` between tests. Connection/migration failure produces a clear message pointing to `docker compose up -d` and `TEST_DATABASE_URL`.
-- `test-app.ts`: builds a real `AppModule` with the shared Express pipeline and `APP_CONFIG` overridden by the real `loadConfig` parser using test env values. Defaults include a deterministic test encryption key, `OPENCODE_API_KEY=server-opencode-test-key`, `OPENCODE_MODEL=kimi-k3`, and the Go base URL; suites override these as needed (for example, keyless summary tests set `OPENCODE_API_KEY` to `undefined`, and the profile-keys suite overrides `ENCRYPTION_KEY` to `undefined` to exercise `KEY_STORAGE_UNAVAILABLE`). Calls `app.init()` so the real startup migration runner executes; tests use `supertest` agents against the Nest HTTP server.
+- `test-app.ts`: builds a real `AppModule` with the shared Express pipeline and `APP_CONFIG` overridden by the real `loadConfig` parser using test env values. Defaults include a deterministic test encryption key, `OPENCODE_API_KEY=server-opencode-test-key`, `OPENCODE_MODEL=deepseek-v4.1-flash`, and the Go base URL; suites override these as needed (for example, keyless summary tests set `OPENCODE_API_KEY` to `undefined`, and the profile-keys suite overrides `ENCRYPTION_KEY` to `undefined` to exercise `KEY_STORAGE_UNAVAILABLE`). Calls `app.init()` so the real startup migration runner executes; tests use `supertest` agents against the Nest HTTP server.
 - `stub-adapter.ts`: a queue-driven `StubProviderAdapter` implementing the adapter interface. It records every call and its input, returns scripted successes, errors, or functions, and throws when its queue is empty. Tests replace the registry's adapter selection via `jest.spyOn(registry, "getAdapter")` and assert `callCount` (especially exactly one call per request). It also exports base-example and no-tasks fixtures.
 
 | File | Focus |
@@ -1553,12 +1553,12 @@ Location: `frontend/src/**/*.test.ts(x)`; runner: Vitest with `jsdom`, `@testing
 |---|---|
 | `src/api/client.test.ts` | API wrapper: relative `/api` paths, `credentials: "include"`, `Content-Type: application/json` on every mutation including bodyless logout/delete, GET without content type, 204 handling, success JSON parsing, error envelope parsing/localization mapping, `NETWORK_ERROR`/`UNKNOWN_ERROR`, `401 UNAUTHENTICATED` unauthorized handler notification. |
 | `src/auth/authFlow.test.tsx` | Boot `/auth/me`, login/register/logout flows, route guards/redirects/return-to, auth form validation and API error display, logout success clears auth and navigates, failed logout keeps the authenticated user/page with localized alert and Retry, profile language application, and logged-out explicit language switching (`localStorage` + `<html lang>`). |
-| `src/components/languageSwitch.test.tsx` | Logged-in language switching: immediate apply, `PATCH /api/users/me { uiLanguage }`, pending disable, revert + alert on failure, merge returned profile, no rollback to profile language on 401, and Settings/header selector sync. Logged-out explicit switching (`localStorage` write + `<html lang>`) is covered in `authFlow.test.tsx`. |
+| `src/components/languageSwitch.test.tsx` | Logged-in language switching: immediate apply, `PATCH /api/users/me { uiLanguage }`, pending disable, revert + alert on failure, merge returned profile, no rollback to profile language on 401, and no duplicate Settings language selector. Logged-out explicit switching (`localStorage` write + `<html lang>`) is covered in `authFlow.test.tsx`. |
 | `src/i18n/dictionaries.test.ts` | Both `en` and `ru` dictionaries exist with identical complete key structures for all visible strings. |
 | `src/lib/browserLanguage.test.ts` | Browser detection order in `navigator.languages`, fallback to `navigator.language`/`en`, unsupported language examples (`de-DE`), explicit pre-auth storage precedence, `displayLanguage` names/`und`/unknown codes, `<html lang>` updates. |
 | `src/lib/readTranscriptFile.test.ts` | Upload reader: `.txt`/`.md` (case-insensitive), valid decode, BOM stripping, wrong extension, >256 KB, NUL binary rejection, invalid UTF-8, decoded over-limit rejection, read failure. |
 | `src/lib/returnTo.test.ts` | Safe internal return-path handling (only paths starting with `/` and not `//`; otherwise `/`). |
-| `src/pages/settings.test.tsx` | Settings page: profile username, language control, single OpenCode key card (read-only model, statuses, add/replace/delete, masked last-4, plaintext never displayed, client validation, pending states, localized errors, `MeResponse` updates), quota display/guidance; no provider/model preference controls. |
+| `src/pages/settings.test.tsx` | Settings page: username (no `Profile` heading), header language control and username link to Settings, single OpenCode key card (read-only model, statuses, add/replace/delete, masked last-4, plaintext never displayed, client validation, pending states, localized errors, `MeResponse` updates), quota display/guidance; no provider/model preference controls or separate nav links. |
 | `src/pages/workspace.test.tsx` | Workspace page: empty/whitespace guard sends no request, live counter/near-limit/over-limit disabled states, upload behavior and text preservation, output-language exact options/default/override sent/no auto-submit, no provider/model selectors, loading status/disabled button/no double submit, result rendering (summary/tasks, conditional owner/deadline, empty tasks message, cached badge, previous marker, detected language), localized errors + Retry using current form values + preserved text + previous result retention, quota updates and quota-0 guidance, cache hits, `QUOTA_EXCEEDED`, OpenCode-key-missing. |
 
 ### 11.6 Offline guarantees, test doubles, and coverage
