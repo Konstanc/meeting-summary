@@ -14,7 +14,7 @@ function loadLocalEnv(): void {
   const candidates = [path.join(repoRoot, ".env"), path.join(backendDir, ".env")];
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
-      dotenv.config({ path: candidate });
+      dotenv.config({ path: candidate, quiet: true });
     }
   }
 }

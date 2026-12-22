@@ -31,7 +31,7 @@ export function initializeI18n(initialLanguage: UiLanguage = getInitialLoggedOut
     fallbackLng: "en",
     supportedLngs: ["en", "ru"],
     interpolation: { escapeValue: false },
-    initImmediate: false,
+    initAsync: false,
     returnNull: false,
   });
   applyDocumentLang(initialLanguage);
