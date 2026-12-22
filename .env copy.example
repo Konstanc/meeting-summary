@@ -1,0 +1,45 @@
+# Meeting Summary backend environment variables.
+# Copy this file to `.env` at the repository root for local development.
+# Never commit real `.env` files or production secrets.
+
+# --- Database ---
+# Required. Local Docker Compose value:
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/meeting_summary
+# Optional direct (non-pooled) URL used only by the startup migration runner.
+# Falls back to DATABASE_URL when omitted. On Neon/pgbouncer set the direct URL.
+# DIRECT_URL=postgres://postgres:postgres@localhost:5432/meeting_summary
+
+# --- Runtime / cookies ---
+# NODE_ENV=development
+# SESSION_COOKIE_SECURE=false
+# PORT=3000
+
+# --- Encryption ---
+# Base64-encoded 32 random bytes. Required in production; optional in dev
+# (if omitted in dev, saving a user OpenCode key returns KEY_STORAGE_UNAVAILABLE).
+# Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+ENCRYPTION_KEY=QLF9ZuBdOetNFlK8dK5vOBEsTcWNx8pITdkKVGJVxJw=
+
+# --- OpenCode provider (single fixed provider via OpenAI-compatible API) ---
+# The author uses an OpenCode Go subscription, so the default base URL is the Go
+# endpoint. Override OPENCODE_BASE_URL to
+# https://opencode.ai/inference/openai/v1 for Console pay-as-you-go or another
+# compatible endpoint. Model selection is not exposed in the UI; OPENCODE_MODEL
+# is the single fixed model.
+# OPENCODE_API_KEY=
+# OPENCODE_MODEL=kimi-k3
+# OPENCODE_BASE_URL=https://opencode.ai/inference/go/openai/v1
+
+# --- Limits / AI behavior ---
+# DEFAULT_REQUEST_LIMIT=20
+# MAX_INPUT_CHARS=20000
+# CACHE_TTL_HOURS=720
+# AI_TIMEOUT_MS=30000
+# Set true locally/tests for deterministic mock AI (no keys or network).
+# Fails startup when NODE_ENV=production.
+# AI_MOCK_MODE=false
+
+# --- Test-only (used by backend integration/migration tests) ---
+# Must point to a database whose name ends in _test; never use dev/prod here.
+# Docker Compose creates meeting_summary_test automatically.
+# TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/meeting_summary_test
