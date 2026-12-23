@@ -564,7 +564,7 @@ describe("workspace errors, retry and quota", () => {
     expect(controller.requests.filter((r) => r.url === "/api/summaries")).toHaveLength(1);
   });
 
-  it("does not show quota guidance when OpenCode uses the user's own key", async () => {
+  it("hides quota display and guidance when OpenCode uses the user's own key", async () => {
     const user = userEvent.setup();
     const me = withProvider(
       createMe({ usage: { limit: 20, used: 20, remaining: 0 } }),
@@ -572,7 +572,7 @@ describe("workspace errors, retry and quota", () => {
     );
     renderApp({ me, handler: () => null });
     await workspaceReady();
-    expect(screen.getByTestId("quota-display")).toHaveTextContent("Requests left: 0 of 20");
+    expect(screen.queryByTestId("quota-display")).not.toBeInTheDocument();
     expect(screen.queryByTestId("quota-guidance")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Meeting transcript"), { target: { value: "Notes" } });
     expect(screen.getByRole("button", { name: "Summarize" })).toBeEnabled();

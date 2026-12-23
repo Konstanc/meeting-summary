@@ -242,7 +242,7 @@ describe("settings page", () => {
     expect(screen.getByTestId("provider-status-opencode")).toHaveTextContent("Own key: ••••9f2c");
   });
 
-  it("shows zero-quota guidance on Settings unless OpenCode uses an own key", async () => {
+  it("shows zero-quota display and guidance on Settings unless OpenCode uses an own key", async () => {
     const { unmount } = renderApp({
       initialPath: "/settings",
       me: createMe({ usage: { limit: 20, used: 20, remaining: 0 } }),
@@ -263,7 +263,7 @@ describe("settings page", () => {
       handler: () => null,
     });
     await screen.findByRole("heading", { name: "Settings" });
-    expect(screen.getByTestId("quota-display")).toHaveTextContent("Requests left: 0 of 20");
+    expect(screen.queryByTestId("quota-display")).not.toBeInTheDocument();
     expect(screen.queryByTestId("quota-guidance")).not.toBeInTheDocument();
   });
 

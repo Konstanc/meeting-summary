@@ -51,13 +51,15 @@ export function Header() {
             >
               {me.username}
             </Link>
-            <span
-              className="text-xs text-slate-500"
-              data-testid="quota-display"
-              aria-live="polite"
-            >
-              {t("quota.remaining", { remaining: me.usage.remaining, limit: me.usage.limit })}
-            </span>
+            {me.provider.keySource !== "user" && (
+              <span
+                className="text-xs text-slate-500"
+                data-testid="quota-display"
+                aria-live="polite"
+              >
+                {t("quota.remaining", { remaining: me.usage.remaining, limit: me.usage.limit })}
+              </span>
+            )}
           </div>
           <LanguageSwitcher
             id="header-language-switcher"

@@ -92,7 +92,7 @@ Other routing behavior:
 
 **Header (on `/` and `/settings`)**
 
-- Logo + app name link to `/`, the username as a link to `/settings`, a live quota readout (`Requests left: 19 of 20` / localized), a flag-only language menu, and a **Log out** button. There are no separate Workspace/Settings navigation links.
+- Logo + app name link to `/`, the username as a link to `/settings`, a live quota readout (`Requests left: 19 of 20` / localized; hidden when OpenCode uses the user's own key), a flag-only language menu, and a **Log out** button. There are no separate Workspace/Settings navigation links.
 - Logout clears local auth and navigates to `/login` only after `POST /api/auth/logout` succeeds (`204`). If logout fails, the user stays on the current page with a localized alert and Retry button; the pending state is reset in `finally`.
 
 **Workspace (`/`)**
@@ -317,7 +317,7 @@ TypeScript is pinned to the latest 6.x (`6.0.3`) because `ts-jest` 29.4.15 (late
         format.ts                    # Intl number formatting
         errors.ts                    # retryable error codes
       components/
-        Header.tsx                   # username, quota, language, nav, logout
+        Header.tsx                   # username, conditional quota, language, logout
         LanguageSwitcher.tsx
         QuotaGuidance.tsx
         AuthLayout.tsx
@@ -1581,7 +1581,7 @@ Location: `frontend/src/**/*.test.ts(x)`; runner: Vitest with `jsdom`, `@testing
 | `src/lib/browserLanguage.test.ts` | Browser detection order in `navigator.languages`, fallback to `navigator.language`/`en`, unsupported language examples (`de-DE`), explicit pre-auth storage precedence, `displayLanguage` names/`und`/unknown codes, `<html lang>` updates. |
 | `src/lib/readTranscriptFile.test.ts` | Upload reader: `.txt`/`.md` (case-insensitive), valid decode, BOM stripping, wrong extension, >256 KB, NUL binary rejection, invalid UTF-8, decoded over-limit rejection, read failure. |
 | `src/lib/returnTo.test.ts` | Safe internal return-path handling (only paths starting with `/` and not `//`; otherwise `/`). |
-| `src/pages/settings.test.tsx` | Settings page: username (no `Profile` heading), header language control and username link to Settings, single OpenCode key card (read-only model, statuses, add/replace/delete, masked last-4, plaintext never displayed, client validation, pending states, localized errors, `MeResponse` updates), quota display/guidance; no provider/model preference controls or separate nav links. |
+| `src/pages/settings.test.tsx` | Settings page: username (no `Profile` heading), header language control and username link to Settings, single OpenCode key card (read-only model, statuses, add/replace/delete, masked last-4, plaintext never displayed, client validation, pending states, localized errors, `MeResponse` updates), quota display/guidance (both hidden with an own key); no provider/model preference controls or separate nav links. |
 | `src/pages/workspace.test.tsx` | Workspace page: empty/whitespace guard sends no request, live counter/near-limit/over-limit disabled states, upload behavior and text preservation, output-language exact options/default/override sent/no auto-submit, no provider/model selectors, loading status (inline spinner + visually hidden status)/disabled button/no double submit, result rendering (summary/tasks, conditional owner/deadline, empty tasks message, no cached badge, previous marker, detected language), result-display-language headings/labels and copied text (explicit output language over detected language over UI language), copy control success/failure feedback, localized errors + Retry using current form values + preserved text + previous result retention, quota updates and quota-0 guidance, cache hits, `QUOTA_EXCEEDED`, OpenCode-key-missing. |
 
 ### 11.6 Offline guarantees, test doubles, and coverage
