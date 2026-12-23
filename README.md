@@ -695,7 +695,7 @@ The root `predev` script first builds the `shared` workspace to `shared/dist`, t
 - App: <http://localhost:5173> (redirects unauthenticated users to `/login`; after registration you land on the workspace `/`).
 - Settings: <http://localhost:5173/settings>.
 - Health via the Vite proxy: <http://localhost:5173/api/health>; direct backend: <http://localhost:3000/api/health>. Expect HTTP 200 and `{"status":"ok"}`.
-- Backend startup logs are single-line JSON on stdout (e.g. `migration_complete`, `server_started` with port and mock mode).
+- Backend startup logs are single-line JSON on stdout (e.g. `migration_complete`, `server_started` with port and mock mode). Startup failures log `server_start_failed` or `vercel_bootstrap_failed` with `errorName` and a `reason` only for `ConfigError`/`MigrationError` — variable names without secret values or the fixed migration message; arbitrary error messages are omitted.
 
 Stop the dev servers with `Ctrl+C`. Stop PostgreSQL with `docker compose down` (data persists in the `postgres_data` volume).
 
@@ -1149,6 +1149,11 @@ This live call is **not** automated in the test suite; it requires your OpenCode
 
 This repository contains the complete Vercel configuration, build scripts, startup migration runner, and deployment runbook above. The automated test suite does **not** deploy to Vercel and does **not** make live AI provider calls: both require your Vercel account, database credentials, and provider API keys/credits. A Vercel preview/production deployment and a real provider smoke test must be performed manually by an operator with those credentials, following this runbook. Mock mode and stub/fake adapters cover the application behavior offline.
 
+When you perform the first real preview/production deployment:
+
+- Confirm the function bundle includes `backend/src` TypeScript, `@meeting-summary/shared`, NestJS decorators, and `backend/drizzle/**` migrations, then verify `/api/health`, static assets, deep-link reloads, cookies, and a `migration_complete` log on the first request.
+- Confirm the `/api/(.*)` → `/api` rewrite preserves the original `/api/...` URL for Nest routing. If the platform strips the path, switch to a catch-all API route file or adjust the rewrite destination while keeping the single-function model.
+
 ---
 
 ## 7. Technical Decisions
@@ -1274,6 +1279,7 @@ This repository contains the complete Vercel configuration, build scripts, start
 
 - **Boot and routing:** `AuthProvider` calls `GET /api/auth/me` on boot; guards render a localized loading state until it resolves, then redirect as described in [1.3](#13-ui-description). A 401 on a protected call clears auth and returns the user to `/login` with the current location preserved.
 - **API client:** relative `/api` paths, `credentials: "include"`, `Accept: application/json`, and `Content-Type: application/json` on every non-GET request (including bodyless logout and delete). Normalizes non-2xx envelopes and fetch failures into `ApiError` carrying `status`, known code or `UNKNOWN_ERROR`/`NETWORK_ERROR`, and optional details. `204` returns no content.
+- **Session scoping:** each request captures the current auth session epoch; 401 notifications and profile/key/summary/quota responses from a previous epoch are ignored. Profile/key mutation responses merge only the fields they own (`uiLanguage` for language updates, `provider` for key changes); summary metadata and quota errors update only usage. A 401 during a logged-in language switch leaves the logged-out language reset in place rather than rolling back to the old profile language.
 - **Workspace state:** submission captures an immutable snapshot of the trimmed text and current output language. Trimming never mutates the textarea. Edits during loading are allowed but do not affect the in-flight request. Loading disables Submit and prevents double submission. Success replaces the result, clears the previous marker and error, and syncs usage from `meta`; failure preserves the textarea, form values, error, and any earlier result marked "Previous result". `finally` always clears loading. Retry is a normal new submit with current form values. `QUOTA_EXCEEDED` details update usage to zero remaining.
 - **Result rendering:** plain React text nodes only; line breaks preserved with CSS (`whitespace-pre-wrap break-words`). Owners/deadlines are omitted when null; empty task lists show an explicit message. No HTML injection or `dangerouslySetInnerHTML`.
 - **Upload:** entirely client-side: extension check, raw size ≤ 256 KB, NUL-byte rejection, fatal UTF-8 decode, optional BOM strip, decoded length check against `maxInputChars`; on success the textarea is replaced unconditionally and the file input is reset so the same file can be chosen again. Errors preserve existing text.
@@ -1282,7 +1288,7 @@ This repository contains the complete Vercel configuration, build scripts, start
 ### 7.16 Logging and privacy
 
 - `backend/src/common/logging/logger.ts` writes single-line JSON to stdout/stderr through an allowlisted key set (`time`, `level`, `event`, `requestId`, `route`, `method`, `status`, `code`, `provider`, `model`, `userId`, `latencyMs`, `cache`, `outcome`, `usedOwnKey`, `requestsRemaining`, `requestLimit`, `errorName`, `frames`, `migration`, `port`, `mockMode`, and a few similar operational keys). String values are stripped of newlines and length-capped.
-- This makes it structurally impossible for the logger to emit request bodies, headers/cookies, passwords, session tokens, API keys, transcripts, prompts, or raw AI responses. Provider error details are reduced to error classes/codes. Stack frames are logged only for unexpected 500s, not secrets.
+- This makes it structurally impossible for the logger to emit request bodies, headers/cookies, passwords, session tokens, API keys, transcripts, prompts, or raw AI responses. Provider error details are reduced to error classes/codes. For unexpected 500s, only `at ...` stack-frame lines are kept in `frames` (arbitrary multi-line error messages are filtered out) and length-capped.
 - No transcript text is persisted; no plaintext user keys are persisted; passwords are stored only as bcrypt hashes; session tokens only as SHA-256 hashes.
 
 ---
@@ -1394,7 +1400,7 @@ The same normalized transcript (after trimming and LF normalization, before deli
 
 1. **Extract a JSON object tolerantly:**
    - Empty/non-string input is invalid.
-   - Scan left to right for `{` candidates. Objects located inside a top-level `[...]` array wrapper are skipped (no array-wrapper support). For each candidate, find the matching closing brace while respecting JSON strings and backslash escapes.
+   - Scan left to right for `{` candidates. Objects located inside a parseable JSON array range (a valid top-level `[...]` array wrapper) are skipped (no array-wrapper support); unmatched `[` or bracket-like prose such as `[note: {...}` is left alone so prose-wrapped objects still parse. For each candidate, find the matching closing brace while respecting JSON strings and backslash escapes.
    - `JSON.parse` the balanced substring; accept only plain objects (not arrays/null) that pass the Zod schema below. Plain JSON, JSON inside a Markdown code fence, and JSON surrounded by extra prose are all accepted; the first schema-valid plain object is authoritative.
    - If that object passes the schema but fails normalization (for example a whitespace-only `summary` or task `title`), the output is invalid. The parser does not continue scanning for a later object after finding a schema-valid one.
    - If no candidate parses and validates, the output is invalid. Multiple objects are not merged.
@@ -1515,6 +1521,7 @@ Location: `backend/test/unit/*.spec.ts`; runner configuration: `backend/jest.uni
 | File | Focus |
 |---|---|
 | `config.spec.ts` | Defaults, env parsing/validation (booleans, integers, URLs, encryption key, fixed OpenCode model/base URL, mock-mode production guard), fail-fast messages without secret values. |
+| `startup-error.spec.ts` | `safeStartupFailureReason` emits sanitized `ConfigError` messages naming the variable without values and the fixed `MigrationError` message; arbitrary/non-Error values yield no reason. |
 | `crypto.spec.ts` | AES-256-GCM round trip, random IV per encryption, malformed ciphertext/IV/tag handling, missing-key errors. |
 | `key-resolver.spec.ts` | Resolution order user → server → mock synthetic → missing, own-key flag, decryption failure is a hard error with no fallback. |
 | `provider-registry.spec.ts` | Fixed OpenCode provider id/model/base URL/server key, mock-mode adapter selection, registry behavior. |
