@@ -1,10 +1,9 @@
 # Meeting Summary — Consolidated Specification
 
 Status: Draft for implementation planning
-Sources: `spec/meeting-summary-base.spec.en.md`, `spec/additional.spec.md`
 Date: 2026-12-21
 
-This document merges both source specs into one concrete, testable specification. It resolves ambiguities, records technical decisions, and defines acceptance criteria. Requirements are marked **MUST**, **SHOULD**, or **MAY**. Anything marked **Configurable** has a documented default that can be changed via environment variables.
+This document consolidates the requirements into one concrete, testable specification. It resolves ambiguities, records technical decisions, and defines acceptance criteria. Requirements are marked **MUST**, **SHOULD**, or **MAY**. Anything marked **Configurable** has a documented default that can be changed via environment variables.
 
 ---
 
@@ -107,14 +106,19 @@ These are binding decisions unless marked otherwise.
   vercel.json              # single-project build, output, function config, rewrites
   docker-compose.yml       # local PostgreSQL
   package.json             # workspace scripts
-  README.md
+  README.md                # concise project overview and quick start
+  README.ru.md             # Russian translation of README.md
+  docs/
+    developer-guide.md     # full setup, deployment runbook, decisions, prompt design, limitations, testing
+    implementation-plan.md # delivery plan and recorded decisions
   spec/
+    meeting-summary.spec.md # this binding specification
 ```
 
 Vercel deployment model: **one Vercel project** at the repository root.
 - Build produces the static SPA (`outputDirectory: frontend/dist`) and one catch-all serverless function from `api/index.ts` that bootstraps the NestJS app with the Express adapter and exports the Node `(req, res)` handler. The Nest app instance is initialized once per function instance and reused across invocations (cold-start safe, DB-backed state only).
 - `api/index.ts` imports the Nest `AppModule` from `backend/src`; Vercel compiles/bundles the function and its dependencies (NestJS, Drizzle, `pg`, provider SDKs). Generated SQL migration files under `backend/drizzle/**` are included in the function bundle via `includeFiles` (and read at runtime from a path that works in the serverless bundle — verified in deployment testing).
-- **Migrations are automatic:** the app runs a Drizzle migration check on every process start, including each serverless function cold start, under a PostgreSQL advisory lock (`pg_advisory_lock`) so concurrent instances never apply migrations in parallel. When up to date this is one cheap query against Drizzle's migration journal; pending migrations are applied before the app serves requests. If a migration fails, startup fails with a clear log (no secrets). The DB role therefore needs DDL privileges. Caveats (cold-start latency on schema changes, DDL permissions) are documented in README. No manual migration step is required in production or locally.
+- **Migrations are automatic:** the app runs a Drizzle migration check on every process start, including each serverless function cold start, under a PostgreSQL advisory lock (`pg_advisory_lock`) so concurrent instances never apply migrations in parallel. When up to date this is one cheap query against Drizzle's migration journal; pending migrations are applied before the app serves requests. If a migration fails, startup fails with a clear log (no secrets). The DB role therefore needs DDL privileges. Caveats (cold-start latency on schema changes, DDL permissions) are documented in `docs/developer-guide.md`. No manual migration step is required in production or locally.
 - `vercel.json` rewrites `/api/*` to the serverless function (original URL preserved so Nest routes match) with a fallback rewrite of all other paths to `/index.html` for SPA client-side routing. Static assets in `frontend/dist` are served by the filesystem before rewrites.
 - Project settings: Framework Preset "Other" (explicit `buildCommand` / `outputDirectory`), Root Directory = repo root, Node 20+.
 - Because the SPA and API share one origin, there is no CORS configuration, no `VITE_API_BASE_URL`, no cross-project rewrite URL, and cookies work with `SameSite=Lax` without third-party-cookie issues.
@@ -144,7 +148,7 @@ Vercel deployment model: **one Vercel project** at the repository root.
 
 - **FR-IN-1 (MUST)** The main workspace contains a multiline text field for the meeting transcript and a "Summarize" button.
 - **FR-IN-2 (MUST)** If the field is empty or whitespace-only, the client shows a localized inline message explaining that text is required, and **no request is sent to the server**. The server independently rejects empty/whitespace-only text with `400 EMPTY_INPUT` (defense in depth).
-- **FR-IN-3 (MUST)** Input size limit: **20,000 characters** (Configurable: `MAX_INPUT_CHARS`). The limit applies to the raw text as entered, not after trimming. The metric is JavaScript string `.length` (UTF-16 code units), used consistently on client and server and documented in the README.
+- **FR-IN-3 (MUST)** Input size limit: **20,000 characters** (Configurable: `MAX_INPUT_CHARS`). The limit applies to the raw text as entered, not after trimming. The metric is JavaScript string `.length` (UTF-16 code units), used consistently on client and server and documented in `docs/developer-guide.md`.
   - A live counter shows usage while typing, e.g. `1,234 / 20,000 characters` (localized), updating on every change.
   - Near the limit (≥ 90%) the counter is visually highlighted (not color alone).
   - Over the limit: counter shows the excess, submit is disabled, and a localized message states the limit. No request is sent.
@@ -448,7 +452,7 @@ export const summaryCache = pgTable("summary_cache", {
 One **English** system prompt for all requests. English instructions are followed reliably by OpenCode's models; the target output language is passed as a parameter and the model writes the result in that language. Maintaining translated prompts for arbitrary languages is error-prone and unnecessary. The system prompt explicitly requires all output fields to be in the target language while preserving proper names.
 
 **Should there be options affecting the prompt?**
-For v1, the only prompt-affecting option is the **output language override** (`auto` = match transcript; `en` = English; `ru` = Russian). The summary length/format and task extraction rules stay fixed for consistent behavior and simpler caching. Suggested future prompt options (out of scope, mention in README): summary length/detail level (brief vs detailed), tasks-only / decisions-only modes, custom user instructions/glossary, meeting-type templates (standup, client call, retro), language style/tone, additional output language overrides. Do not implement these in v1.
+For v1, the only prompt-affecting option is the **output language override** (`auto` = match transcript; `en` = English; `ru` = Russian). The summary length/format and task extraction rules stay fixed for consistent behavior and simpler caching. Suggested future prompt options (out of scope, mention in `docs/developer-guide.md`): summary length/detail level (brief vs detailed), tasks-only / decisions-only modes, custom user instructions/glossary, meeting-type templates (standup, client call, retro), language style/tone, additional output language overrides. Do not implement these in v1.
 
 ### 7.2 System Prompt (v1, `PROMPT_VERSION = "v1"`)
 
@@ -613,7 +617,7 @@ Frontend: no build-time API URL variable is needed. The SPA always calls the rel
 ## 12. Documentation Requirements
 
 - **DOC-1 (MUST)** Code documentation: meaningful comments/JSDoc for non-obvious logic (prompt building, quota reservation, encryption, cache key, provider adapters); module structure readable. Optional Swagger/OpenAPI is a plus, not required.
-- **DOC-2 (MUST)** `README.md` at repo root containing:
+- **DOC-2 (MUST)** `docs/developer-guide.md` containing:
   1. Project overview, features, and screenshot/description of UI (optional image).
   2. Tech stack and architecture (frontend/backend/DB, request flow, provider adapters, cache, quota, auth/sessions).
   3. Prerequisites (Node ≥ 20, npm, Docker or local PostgreSQL).
@@ -625,14 +629,14 @@ Frontend: no build-time API URL variable is needed. The SPA always calls the rel
   9. **Limitations** of current version (e.g. no saved history, no password reset/email verification, no login/registration rate limiting or brute-force protection, single-server-key pool, no streaming, Vercel timeout limits, no automatic retry on invalid provider output so the user must retry manually, AI-reported language detection accuracy/fallback `und`, concurrent duplicate misses, no cross-user cache, no admin UI, OpenCode key validation is format-only, API request validation relies on shared types + limited manual guards, automatic migrations need DDL privileges and may add cold-start latency, provisional 20-request quota, etc.).
   10. **Out of scope / next steps**: prioritized suggestions for what could/should be implemented next (login/registration rate limiting and abuse protection, password reset + email verification/OAuth, saved summary history & search, streaming output, teams/sharing, prompt customization options, billing/quota tiers and quota calibration, audio transcription, file formats, admin dashboard, observability/analytics, cross-user deduplicated cache with privacy controls, richer output language overrides and UI languages, export to Markdown/PDF, refresh/regenerate cached result, request validation library if API becomes public, accessibility audit).
   11. Testing instructions and test structure.
-- **DOC-3 (MUST)** `spec/` documents retained; README links to them.
+- **DOC-3 (MUST)** `spec/meeting-summary.spec.md` is retained; `README.md` and `docs/developer-guide.md` link to it.
 - **DOC-4 (MUST)** Vercel instructions must be complete enough to deploy from a fresh repository without reading source code (exact commands, file paths, env var names, expected URLs).
 
 ---
 
 ## 13. Acceptance Criteria (End-to-End Verification)
 
-1. Fresh local setup following README works (install, DB, migrate, dev servers, tests pass).
+1. Fresh local setup following `README.md` and `docs/developer-guide.md` works (install, DB, migrate, dev servers, tests pass).
 2. Unauthenticated visitor at `/` is redirected to `/login`; cannot call `/api/summaries` (401).
 3. Register with username + password logs in and lands on workspace; an email address works as the username under the same 3–254 non-whitespace-character rule; duplicate username (case-insensitive) rejected; invalid inputs (short/long/whitespace-containing username, short/long password) show localized messages; login works with the same username in any casing.
 4. Login/logout work; session persists across reload; logout revokes access. Form-encoded state-changing requests are rejected with `415 UNSUPPORTED_MEDIA_TYPE`; JSON requests succeed without an `Origin` header check.
@@ -651,9 +655,9 @@ Frontend: no build-time API URL variable is needed. The SPA always calls the rel
 17. UI switches EN↔RU everywhere instantly; persists to profile across reload/new browser login; new users default to the first supported (`en`/`ru`) language in `navigator.languages` (fallback `en`; e.g. `de-DE`, `ru-RU` → `ru`) unless they explicitly switched language on a logged-out page before registering, in which case the explicit pre-auth choice is stored.
 18. Settings and workspace render acceptably on mobile viewport (360 px) and are keyboard accessible.
 19. All tests described in §11 pass offline with mocked AI.
-20. README contains all sections in §12, including detailed local and Vercel instructions, limitations, and future suggestions.
+20. `docs/developer-guide.md` contains all sections in §12, including detailed local and Vercel instructions, limitations, and future suggestions.
 21. No secrets, passwords, OpenCode API keys, or transcript text appear in server logs or error responses; database stores user OpenCode keys encrypted only.
-22. Vercel deployment (following README) builds SPA and the single NestJS serverless function in one project; `/api/*` routes reach Nest with original URLs, SPA deep links (`/login`, `/settings`) resolve to `index.html` on reload; cookies work; Drizzle migration SQL is bundled and the startup migration check applies pending migrations idempotently under advisory lock; platform constraints documented.
+22. Vercel deployment (following `docs/developer-guide.md`) builds SPA and the single NestJS serverless function in one project; `/api/*` routes reach Nest with original URLs, SPA deep links (`/login`, `/settings`) resolve to `index.html` on reload; cookies work; Drizzle migration SQL is bundled and the startup migration check applies pending migrations idempotently under advisory lock; platform constraints documented.
 
 ---
 

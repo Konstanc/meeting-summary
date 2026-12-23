@@ -29,7 +29,7 @@ Build the application as thin vertical slices on production-shaped foundations, 
 | **S3** | Profile updates, fixed OpenCode provider status, encrypted user key, `MeResponse`, Settings page, quota/language header controls | Establishes provider availability and key management before summarization. |
 | **S4** | Prompt/parser/adapters, mock adapter, cache, quota, summary orchestration, `POST /api/summaries` | Core backend engine; testable without real AI keys. |
 | **S5** | Workspace UI: input, upload, counter, output-language selector, results, errors, retry, previous result | Completes the user-facing product against the tested API. |
-| **S6** | Security/a11y/responsive audit, README, Vercel runbook, optional Playwright E2E/CI, acceptance audit | Makes the app releasable and maintainable. |
+| **S6** | Security/a11y/responsive audit, docs (`README.md` + `docs/developer-guide.md`), Vercel runbook, optional Playwright E2E/CI, acceptance audit | Makes the app releasable and maintainable. |
 
 **Working rules**
 
@@ -49,7 +49,9 @@ Build the application as thin vertical slices on production-shaped foundations, 
 /
   AGENTS.md
   README.md
+  README.ru.md
   docs/
+    developer-guide.md
     implementation-plan.md
   spec/                              # binding spec, never edited during implementation
   shared/
@@ -185,7 +187,7 @@ One typed config provider parses `process.env` at startup, validates it, and exp
 | `DEFAULT_REQUEST_LIMIT` | Default `20`; integer ≥ 0 | Fail if not an integer in range |
 | `MAX_INPUT_CHARS` | Default `20000`; integer > 0 | Fail if not a positive integer |
 | `CACHE_TTL_HOURS` | Default `720`; positive number | Fail if not positive |
-| `AI_TIMEOUT_MS` | Default `30000`; positive integer | Fail if not positive; README warns to keep it below function `maxDuration` with headroom |
+| `AI_TIMEOUT_MS` | Default `30000`; positive integer | Fail if not positive; the developer guide warns to keep it below function `maxDuration` with headroom |
 | `AI_MOCK_MODE` | Default `false`; boolean | Fail if `true` and `NODE_ENV=production` |
 | `PORT` | Default `3000`; integer 1–65535 | Local backend only |
 
@@ -663,7 +665,7 @@ Each task is complete only with its tests and a passing verification of the slic
 - [x] **S0.2** Create the minimal `shared` package with build output, constants, and a smoke import from backend/frontend. Verify workspace module resolution in local builds. — Evidence: @meeting-summary/shared builds to dist and is imported by backend/frontend; typecheck/build pass.
 - [x] **S0.3** Scaffold NestJS with Express adapter, shared `bootstrap.ts`, `main.ts`, `/api/health`, and a Vercel `api/index.ts` lazy singleton handler. No CORS. — Evidence: NestJS Express bootstrap/main/health + api/index.ts lazy singleton handler; HTTP integration + local dev smoke pass.
 - [x] **S0.4** Scaffold React + Vite + Tailwind + router shell with placeholder route, `/api` dev proxy, and `frontend/dist` production build. — Evidence: Vite + React + Tailwind + router shell, /api proxy, frontend/dist production build.
-- [ ] **S0.5** Add root `build:vercel` (shared + frontend only), `vercel.json` (build command `npm run build:vercel`, output dir `frontend/dist`, function config with `includeFiles` for migrations later, API rewrite, SPA fallback), and `docker-compose.yml` plus test-DB init script. Deploy a preview from a branch and verify `/api/health`, static assets, and deep-link reload. Record the working config in README/Vercel notes. — Note: Partial: build:vercel script, vercel.json (build/output/maxDuration/includeFiles/rewrites), docker-compose.yml and test-DB init script are implemented; a real Vercel preview deployment/branch verification requires Vercel credentials and was not performed here. First preview must confirm runtime bundling of `backend/src` TypeScript, `@meeting-summary/shared`, NestJS decorators, and `backend/drizzle/**` migrations, then verify `/api/health`, static assets, deep-link reloads, cookies, and a first-request `migration_complete` log; also confirm the `/api/(.*)` → `/api` rewrite preserves the original `/api/...` URL for Nest routing (fallback: catch-all API route file or adjusted rewrite destination, keeping the single-function model).
+- [ ] **S0.5** Add root `build:vercel` (shared + frontend only), `vercel.json` (build command `npm run build:vercel`, output dir `frontend/dist`, function config with `includeFiles` for migrations later, API rewrite, SPA fallback), and `docker-compose.yml` plus test-DB init script. Deploy a preview from a branch and verify `/api/health`, static assets, and deep-link reload. Record the working config in the developer guide/Vercel notes. — Note: Partial: build:vercel script, vercel.json (build/output/maxDuration/includeFiles/rewrites), docker-compose.yml and test-DB init script are implemented; a real Vercel preview deployment/branch verification requires Vercel credentials and was not performed here. First preview must confirm runtime bundling of `backend/src` TypeScript, `@meeting-summary/shared`, NestJS decorators, and `backend/drizzle/**` migrations, then verify `/api/health`, static assets, deep-link reloads, cookies, and a first-request `migration_complete` log; also confirm the `/api/(.*)` → `/api` rewrite preserves the original `/api/...` URL for Nest routing (fallback: catch-all API route file or adjusted rewrite destination, keeping the single-function model).
 - [x] **S0.6** Add placeholder `typecheck`, `test`, `build`, and `build:vercel` root scripts wired to all workspaces so later slices fill rather than invent command names. — Evidence: root typecheck/test/build/build:vercel scripts wired to workspaces and verified.
 
 **Slice DoD:** local build/typecheck succeeds; a Vercel preview serves the SPA (including deep links) and `/api/health` through the single function; root command names are established; the preview deployment is documented.
@@ -735,12 +737,12 @@ Each task is complete only with its tests and a passing verification of the slic
 
 - [x] **S6.1** Security/privacy audit against SEC-1…8 and acceptance 21: grep for prohibited sinks (`dangerouslySetInnerHTML`), inspect logging paths, error envelopes, cookie attributes, body guards, upload validation, encryption storage, SDK retry settings, and DB contents. Fix and add regression tests for any gap. — Evidence: security audit greps (no dangerouslySetInnerHTML/console.log/any; maxRetries:0; fetch only in api client) + log/crypto/key/error regression tests + SHA-256 password pre-hash truncation regression + pre-spy log-privacy coverage across auth/key/summary/logout; browser walkthrough.
 - [ ] **S6.2** Accessibility and responsive manual pass on all four routes; fix focus order, labels/errors, live announcements, status text beyond color, and 360 px overflow. — Note: Partial: authenticated browser walkthrough in mock mode covered `/login`, `/register`, `/` (register, base-fixture summarize, cache hit with no badge, language switch EN → RU with `<html lang="ru">` update), `/settings` (username, own-key add with masked last-4 display), and logout back to `/login` with logged-out language reset (only console error was the expected pre-login `/api/auth/me` 401). Labels/describedby/live/status text, Tailwind responsive layout (`flex`/`grid` wrap, `px-4` padding, `max-w` containers, `sm:`/`md:` classes), and component tests were reviewed; a physical 360 px viewport, keyboard-only focus-order pass, and Lighthouse could not be measured with the available desktop browser tooling, so a quick manual check at 360 px and by keyboard is still recommended.
-- [x] **S6.3** Write final root `README.md` covering every DOC-2 item: overview/features, architecture/request flow, prerequisites, full environment table + `.env.example` + key generation, local setup/run/mock/test instructions, detailed single-project Vercel runbook (Neon pooled/direct URLs, envs, build/output/function/maxDuration/includeFiles, rewrites, automatic migrations/DDL/cold-start caveat, smoke-test checklist), technical decisions, prompt design/versioning/investigation conclusions, limitations, prioritized next steps, testing structure, links to `spec/`. Ensure `.env.example` matches all backend variables and test-only notes. — Evidence: final README.md covers DOC-2 §12 overview/architecture/env table/local setup/single-project Vercel runbook/decisions/prompt design/limitations/next steps/testing/links and .env.example matches config; implementation details cross-checked against source/scripts.
-- [x] **S6.4** Add optional Playwright happy-path/redirect/error-retry E2E and optional CI workflow if time permits; keep them non-blocking for core acceptance if omitted, and document how to run them. Run tests with no real keys/network (except local Postgres). — Evidence: optional Playwright E2E/CI intentionally omitted (non-blocking SHOULD) and documented in README §11.7/§10.
-- [ ] **S6.5** Execute a fresh-clone dry run of the README, deploy a fresh Vercel preview/production following only the README, and run all 22 acceptance checks in spec §13 (link each to test output/manual evidence in the final verification note). — Note: Blocked/not fully executed: local install, docker compose DB, automatic migrations, dev servers, browser smoke flow, typecheck/build/tests and acceptance checks represented by automated tests were verified locally; a fresh-clone dry run plus fresh Vercel preview/production deployment (and deployment-only acceptance items 22) require external Vercel credentials/Neon Postgres and were not performed.
+- [x] **S6.3** Write the documentation covering every DOC-2 item (full content now lives in `docs/developer-guide.md`, moved from the original root `README.md`; root `README.md` is a short overview linking to it): overview/features, architecture/request flow, prerequisites, full environment table + `.env.example` + key generation, local setup/run/mock/test instructions, detailed single-project Vercel runbook (Neon pooled/direct URLs, envs, build/output/function/maxDuration/includeFiles, rewrites, automatic migrations/DDL/cold-start caveat, smoke-test checklist), technical decisions, prompt design/versioning/investigation conclusions, limitations, prioritized next steps, testing structure, links to `spec/`. Ensure `.env.example` matches all backend variables and test-only notes. — Evidence: `docs/developer-guide.md` covers DOC-2 §12 overview/architecture/env table/local setup/single-project Vercel runbook/decisions/prompt design/limitations/next steps/testing/links and .env.example matches config; implementation details cross-checked against source/scripts.
+- [x] **S6.4** Add optional Playwright happy-path/redirect/error-retry E2E and optional CI workflow if time permits; keep them non-blocking for core acceptance if omitted, and document how to run them. Run tests with no real keys/network (except local Postgres). — Evidence: optional Playwright E2E/CI intentionally omitted (non-blocking SHOULD) and documented in `docs/developer-guide.md` §11.7/§10.
+- [ ] **S6.5** Execute a fresh-clone dry run of the documentation, deploy a fresh Vercel preview/production following only the documentation, and run all 22 acceptance checks in spec §13 (link each to test output/manual evidence in the final verification note). — Note: Blocked/not fully executed: local install, docker compose DB, automatic migrations, dev servers, browser smoke flow, typecheck/build/tests and acceptance checks represented by automated tests were verified locally; a fresh-clone dry run plus fresh Vercel preview/production deployment (and deployment-only acceptance items 22) require external Vercel credentials/Neon Postgres and were not performed.
 - [x] **S6.6** Final audit: no spec contradictions, all checkboxes evidenced, AGENTS commands still accurate, no secrets committed, git diff reviewed. — Evidence: final audit: tests/typecheck/build/build:vercel pass, checkboxes/evidence updated. Spec was later amended by the owner (single fixed OpenCode provider/model; result panel without cached badge, inline spinner + visually hidden loading status, result-display-language headings/labels, copy control) with this plan and docs updated to match.
 
-**Slice DoD:** acceptance criteria 1–22 have recorded evidence; README is self-sufficient; deployment preview/production behavior matches the documented runbook; all tests pass offline with mocked AI.
+**Slice DoD:** acceptance criteria 1–22 have recorded evidence; the documentation is self-sufficient; deployment preview/production behavior matches the documented runbook; all tests pass offline with mocked AI.
 
 ---
 
@@ -748,7 +750,7 @@ Each task is complete only with its tests and a passing verification of the slic
 
 | Spec §13 criterion | Primary slices | Main verification |
 |---|---|---|
-| 1 Fresh local setup works | S0, S1, S6 | Fresh-clone README dry run; `npm run build`, compose DB, `npm test`, dev servers |
+| 1 Fresh local setup works | S0, S1, S6 | Fresh-clone docs dry run; `npm run build`, compose DB, `npm test`, dev servers |
 | 2 Redirect + 401 protection | S2, S5 | Auth integration tests, route guard tests, manual E2E |
 | 3 Registration rules, email-shaped username, duplicate, invalid inputs | S2 | Auth unit/integration + Register form tests |
 | 4 Login/logout, persistence, revocation, 415/JSON/no Origin | S1, S2 | Auth integration tests (cookie agent, form vs JSON) |
@@ -767,9 +769,9 @@ Each task is complete only with its tests and a passing verification of the slic
 | 17 UI language switch/persistence/default/pre-auth registration choice | S2, S3, S5 | i18n detection tests, PATCH/revert tests, browser/manual check |
 | 18 Mobile 360 px + keyboard accessibility | S5, S6 | Component/layout review and manual keyboard/viewport pass |
 | 19 All tests offline with mocked AI | S0–S5 | Root `npm test`, no-network test doubles |
-| 20 README covers DOC-2 | S6 | README review checklist |
+| 20 Documentation covers DOC-2 | S6 | docs review checklist |
 | 21 No secrets/logs/errors; keys encrypted only | S1, S3, S4, S6 | Crypto/log/error/static audits + acceptance audit |
-| 22 Vercel single-project deploy, rewrites, cookies, bundled migrations, locks | S0, S1, S6 | Preview/production deployment using README; migration/deep-link/cookie smoke checks |
+| 22 Vercel single-project deploy, rewrites, cookies, bundled migrations, locks | S0, S1, S6 | Preview/production deployment using docs; migration/deep-link/cookie smoke checks |
 
 ---
 
@@ -806,7 +808,7 @@ These are compatible choices where the spec leaves room. If a decision changes, 
 9. Cache write after a valid generation is best-effort; a cache-store failure does not discard the valid result or refund already-incurred provider usage. Provider/invalid-output failures always refund.
 10. Decryption failure of a stored user key is surfaced (no silent fallback to server key), so the user can delete/re-add it.
 11. Integration tests use a dedicated `_test` database and disposable databases for migration tests; real Postgres is required by `npm test` but no external network is needed.
-12. The quota default of 20 remains provisional; README flags recalibration after measuring real token costs. No admin UI is added.
+12. The quota default of 20 remains provisional; the developer guide flags recalibration after measuring real token costs. No admin UI is added.
 
 ### 11.3 Follow-ups (not v1 scope)
 

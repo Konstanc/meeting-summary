@@ -1,3 +1,0 @@
-- Check the request cache takes in consideration AI provider used for the request.
-- Check the Simulate bad AI provider response behavior.
-- Check on different devices/screens, accessibility, favicon.
