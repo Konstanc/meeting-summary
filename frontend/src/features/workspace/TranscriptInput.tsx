@@ -83,12 +83,7 @@ export function TranscriptInput({
         excess: format(excess),
       })
     : t("workspace.counter", { used: format(rawLength), max: format(maxInputChars) });
-  const uploadDescribedBy = [
-    "transcript-upload-hint",
-    uploadError ? "transcript-upload-error" : null,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const uploadDescribedBy = uploadError ? "transcript-upload-error" : undefined;
 
   return (
     <div className="space-y-3">
@@ -121,9 +116,6 @@ export function TranscriptInput({
           />
         </div>
       </div>
-      <p id="transcript-upload-hint" className="text-xs text-slate-600">
-        {t("workspace.uploadHint")}
-      </p>
 
       <textarea
         id="transcript-input"

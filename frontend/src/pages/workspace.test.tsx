@@ -148,7 +148,7 @@ describe("workspace input and upload", () => {
       screen.queryByText("The file text is too long. The maximum is 20,000 characters."),
     ).not.toBeInTheDocument();
     expect(input).not.toHaveAttribute("aria-invalid");
-    expect(input.getAttribute("aria-describedby")).toBe("transcript-upload-hint");
+    expect(input).not.toHaveAttribute("aria-describedby");
   });
 });
 

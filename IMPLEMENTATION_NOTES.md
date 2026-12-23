@@ -8,7 +8,7 @@ The code, scripts, and deployment runbook are implemented, but the following pla
 
 - **S0.5 / S1.3 deployment verification:** `vercel.json` is configured with the single catch-all function `api/index.ts`, `buildCommand: "npm run build:vercel"`, `outputDirectory: "frontend/dist"`, `maxDuration: 60`, `includeFiles: "backend/drizzle/**"`, `/api/*` rewrite and SPA fallback. A live Vercel preview deployment was **not** run here, so runtime bundling of `backend/src` TypeScript, the workspace `@meeting-summary/shared` package, NestJS decorators, and the `backend/drizzle/**` migration files from the Vercel function bundle still needs to be confirmed with a real preview deployment. Follow README section 6 and verify `/api/health`, deep-link reloads, cookies, and that the first request logs `migration_complete`.
 - **S6.5 fresh-clone dry run + Vercel preview/production + acceptance item 22:** Local install, Docker Compose Postgres, automatic migrations, dev servers, browser smoke flow, typecheck, builds, and tests were verified locally, but a clean-machine clone/deploy from only the README and deployment-only acceptance checks were not executed. README section 6.9 states this honestly.
-- No commits or pushes were made (as requested by `AGENTS.md` / the task). All implementation files are uncommitted working-tree changes.
+- Core implementation files are committed in the repository history; follow-up changes include the upload-hint removal, documentation updates, and the Russian example transcript corpus under `examples/`.
 
 ## 2. Real AI provider calls not executed
 
@@ -17,8 +17,8 @@ The code, scripts, and deployment runbook are implemented, but the following pla
 
 ## 3. Manual accessibility / responsive checks
 
-- A browser walkthrough against the real local dev servers in mock mode covered: unauthenticated `/` -> `/login` redirect, registration, workspace summarize of the base fixture, result rendering with owners and no deadlines, cache-hit badge on repeat, UI language switch EN -> RU with `<html lang="ru">` update, Settings rendering, own-key add + masked last-4 display, and logout back to `/login` with logged-out language reset. No console errors other than the expected initial `/api/auth/me` 401 before login.
-- Automated frontend tests verify labels, `aria-invalid`/`aria-describedby`, `role=alert`, `role=status`/`aria-live`, Retry behavior, loading/finally cleanup, textarea/result preservation, upload errors, quotas, provider preferences, and both locale dictionaries.
+- A browser walkthrough against the real local dev servers in mock mode covered: unauthenticated `/` -> `/login` redirect, registration, workspace summarize of the base fixture, result rendering with owners and no deadlines, repeat request served from cache with no cached badge, UI language switch EN -> RU with `<html lang="ru">` update, Settings rendering, own-key add + masked last-4 display, and logout back to `/login` with logged-out language reset. No console errors other than the expected initial `/api/auth/me` 401 before login.
+- Automated frontend tests verify labels, `aria-invalid`/`aria-describedby`, `role=alert`, `role=status`/`aria-live`, Retry behavior, loading/finally cleanup, textarea/result preservation, upload errors, quotas, fixed OpenCode provider status (no provider/model selectors), and both locale dictionaries.
 - **Not fully performed:** a physical 360 px mobile viewport visual pass and a keyboard-only focus-order pass in a real browser. The available desktop browser tool did not expose viewport resizing or Lighthouse; plan item **S6.2** is therefore left unchecked with a note. Tailwind layout uses wrapping flex/grid, `px-4` page padding, `max-w` containers, and responsive `sm:`/`md:` breakpoints intended to fit 360 px, but a quick manual check is recommended.
 
 ## 4. Optional SHOULD items omitted
@@ -37,7 +37,7 @@ An independent spec review was run after implementation; all must-fix and should
 
 - Root `npm run dev` now runs `predev` to build `shared` first, and root `npm run typecheck` builds `shared` before checking workspaces (clean `shared/dist` predev check verified).
 - Sanitized ConfigError/MigrationError startup reasons are emitted by `main.ts`, `api/index.ts`, and the migration runner; `safeStartupFailureReason` unit-tested so variable names appear without secret values.
-- Workspace and Settings now create one `useProviderPreferences` instance per page and pass it into `ProviderModelControls`, so the selects, submit/retry snapshot, and quota guidance share the optimistic selection; regression test submits while a preference PATCH is pending.
+- Provider/model preference controls and their pending-PATCH regression were later removed by the single-provider amendment; Workspace and Settings read the fixed OpenCode status/model from `AuthContext`/`MeResponse`, and regression tests assert no provider/model selectors exist.
 - Parser array-wrapper rejection now skips objects only inside parseable JSON array ranges, preserving prose-wrapped objects with unmatched `[` or prose quotes; tests added for both wrapper rejection and tolerant prose.
 - Removed the undocumented `MIGRATIONS_FOLDER` env read from the migration runner (tests use the explicit option) and updated README.
 - A 401 during a logged-in language switch no longer rolls back to the old profile language after the unauthorized handler resets to logged-out language; test added.

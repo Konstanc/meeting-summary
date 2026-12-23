@@ -67,7 +67,6 @@ export const en = {
     overLimit: "Too long by {{excess}} characters. The maximum is {{max}} characters.",
     emptyError: "A meeting transcript is required. Please enter some text.",
     uploadButton: "Upload .txt or .md file",
-    uploadHint: "Up to 256 KB. The file replaces the current text.",
     uploadErrors: {
       extension: "Only .txt and .md files are supported.",
       size: "The file is too large. The maximum size is 256 KB.",

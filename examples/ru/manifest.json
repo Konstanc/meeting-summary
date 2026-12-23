@@ -1,0 +1,851 @@
+{
+  "version": 1,
+  "language": "ru",
+  "description": "Русскоязычный корпус транскриптов встреч для проверки суммаризации и извлечения задач. Ожидаемые задачи в manifest носят характер смысловых ориентиров: формулировки названий могут перефразироваться, владельцы и сроки должны сохраняться по смыслу и, где применимо, дословно. Примеры с difficulty=\"hard\" имитируют разговорную, неструктурированную речь и требуют учитывать самокоррекции и общие задачи без ответственных; nearLimit=true отмечает транскрипты рядом с лимитом в 20 000 символов.",
+  "taxonomy": {
+    "length": {
+      "micro": "до 400 символов включительно",
+      "short": "401–2000 символов",
+      "medium": "2001–7000 символов",
+      "long": "более 7000 символов"
+    },
+    "style": [
+      "dialog",
+      "freestyle"
+    ],
+    "difficulty": [
+      "standard",
+      "hard"
+    ],
+    "nearLimit": "необязательный флаг true для long-примеров длиннее 15 000 символов",
+    "taskProfile": [
+      "none",
+      "single-owner",
+      "single-owner-plus-unowned",
+      "multi-owner"
+    ]
+  },
+  "examples": [
+    {
+      "id": "01",
+      "file": "01-micro-freestyle-solo-no-tasks.txt",
+      "title": "Короткие заметки после планёрки",
+      "charCount": 380,
+      "style": "freestyle",
+      "length": "micro",
+      "difficulty": "standard",
+      "dateAnchor": null,
+      "participants": ["Автор заметок"],
+      "taskProfile": "none",
+      "deadlineFormats": ["none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": []
+      },
+      "notes": "Один автор, имя не указано; только выводы, без поручений и сроков."
+    },
+    {
+      "id": "02",
+      "file": "02-micro-dialog-two-people-one-owner-relative-days.txt",
+      "title": "Обновление прайса для новых клиентов",
+      "charCount": 211,
+      "style": "dialog",
+      "length": "micro",
+      "difficulty": "standard",
+      "dateAnchor": "2026-03-10",
+      "participants": ["Анна", "Илья"],
+      "taskProfile": "single-owner",
+      "deadlineFormats": ["relative-days"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Обновить прайс для новых клиентов", "owner": "Илья", "deadline": "через два дня" }
+        ]
+      },
+      "notes": "Один диалог, одна задача; срок задан количеством дней."
+    },
+    {
+      "id": "03",
+      "file": "03-micro-freestyle-three-people-one-owner-weekday.txt",
+      "title": "Письмо клиенту перед запуском кабинета",
+      "charCount": 349,
+      "style": "freestyle",
+      "length": "micro",
+      "difficulty": "standard",
+      "dateAnchor": "2026-03-12",
+      "participants": ["Олег", "Светлана", "Дмитрий"],
+      "taskProfile": "single-owner",
+      "deadlineFormats": ["weekday"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Подготовить и отправить письмо клиенту", "owner": "Светлана", "deadline": "до пятницы" }
+        ]
+      },
+      "notes": "Дата запуска 30 марта относится к событию и не является дедлайном задачи."
+    },
+    {
+      "id": "04",
+      "file": "04-micro-dialog-two-people-no-tasks-smalltalk.txt",
+      "title": "Разговор о кофе и кофейне",
+      "charCount": 347,
+      "style": "dialog",
+      "length": "micro",
+      "difficulty": "standard",
+      "dateAnchor": "2026-02-05",
+      "participants": ["Ольга", "Павел"],
+      "taskProfile": "none",
+      "deadlineFormats": ["none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": []
+      },
+      "notes": "Светская беседа; предложение сходить в кофейню не оформлено как договорённость."
+    },
+    {
+      "id": "05",
+      "file": "05-micro-freestyle-solo-one-owner-date.txt",
+      "title": "Голосовая заметка о договоре с поставщиком",
+      "charCount": 321,
+      "style": "freestyle",
+      "length": "micro",
+      "difficulty": "standard",
+      "dateAnchor": "2026-03-18",
+      "participants": ["Марина"],
+      "taskProfile": "single-owner",
+      "deadlineFormats": ["calendar-date"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Подготовить договор с поставщиком", "owner": "Марина", "deadline": "до 20 марта" }
+        ]
+      },
+      "notes": "Один автор; срок назван календарной датой без года."
+    },
+    {
+      "id": "06",
+      "file": "06-micro-dialog-three-people-two-owners-weekday-time.txt",
+      "title": "Уведомления в CRM и список участников пилота",
+      "charCount": 277,
+      "style": "dialog",
+      "length": "micro",
+      "difficulty": "standard",
+      "dateAnchor": "2026-03-16",
+      "participants": ["Ирина", "Максим", "Елена"],
+      "taskProfile": "multi-owner",
+      "deadlineFormats": ["weekday-time", "relative-today"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Настроить уведомления в CRM", "owner": "Максим", "deadline": "в среду до 12:00" },
+          { "title": "Собрать список участников пилота", "owner": "Елена", "deadline": "до конца дня" }
+        ]
+      },
+      "notes": "Два ответственных; сроки — день недели со временем и конец текущего дня."
+    },
+    {
+      "id": "07",
+      "file": "07-short-freestyle-solo-no-tasks.txt",
+      "title": "Итоги квартала",
+      "charCount": 1477,
+      "style": "freestyle",
+      "length": "short",
+      "difficulty": "standard",
+      "dateAnchor": "2026-03-19",
+      "participants": ["Автор заметок"],
+      "taskProfile": "none",
+      "deadlineFormats": ["none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": []
+      },
+      "notes": "Обзорный текст без диалога, один автор; задачи и сроки отсутствуют."
+    },
+    {
+      "id": "08",
+      "file": "08-short-dialog-two-people-one-owner-no-deadline.txt",
+      "title": "Проблемы онбординга новых сотрудников",
+      "charCount": 913,
+      "style": "dialog",
+      "length": "short",
+      "difficulty": "standard",
+      "dateAnchor": "2026-02-19",
+      "participants": ["Виктор", "Наталья"],
+      "taskProfile": "single-owner",
+      "deadlineFormats": ["none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Обновить инструкцию для новых сотрудников", "owner": "Наталья", "deadline": null },
+          { "title": "Проверить доступы к корпоративной почте", "owner": "Наталья", "deadline": null }
+        ]
+      },
+      "notes": "Две задачи у одного ответственного, сроки не названы; заказ канцелярии отклонён."
+    },
+    {
+      "id": "09",
+      "file": "09-short-freestyle-two-people-one-owner-relative-days.txt",
+      "title": "Тестовые сценарии к релизу 2.0",
+      "charCount": 1158,
+      "style": "freestyle",
+      "length": "short",
+      "difficulty": "standard",
+      "dateAnchor": "2026-03-24",
+      "participants": ["Андрей", "Кира"],
+      "taskProfile": "single-owner",
+      "deadlineFormats": ["relative-working-days"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Подготовить тестовые сценарии для оплаты", "owner": "Кира", "deadline": "через пять рабочих дней" }
+        ]
+      },
+      "notes": "Релиз 15 апреля — дата события, а не дедлайн задачи."
+    },
+    {
+      "id": "10",
+      "file": "10-short-dialog-four-people-multi-owner-mixed.txt",
+      "title": "Запуск новой страницы оплаты",
+      "charCount": 1112,
+      "style": "dialog",
+      "length": "short",
+      "difficulty": "standard",
+      "dateAnchor": "2026-03-26",
+      "participants": ["Алексей", "Мария", "Тимур", "Ольга"],
+      "taskProfile": "multi-owner",
+      "deadlineFormats": ["weekday", "calendar-date", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Обновить макет страницы оплаты", "owner": "Мария", "deadline": "до пятницы" },
+          { "title": "Проверить интеграцию с банком", "owner": "Тимур", "deadline": "к 1 апреля" },
+          { "title": "Подготовить рассылку для клиентов", "owner": "Ольга", "deadline": null },
+          { "title": "Собрать вопросы к подрядчику", "owner": "Алексей", "deadline": null }
+        ]
+      },
+      "notes": "Четыре задачи у четырёх человек; смешаны день недели, календарная дата и отсутствие срока; акция 10 апреля — дистрактор."
+    },
+    {
+      "id": "11",
+      "file": "11-short-freestyle-three-people-no-tasks.txt",
+      "title": "Схема работы службы поддержки",
+      "charCount": 1344,
+      "style": "freestyle",
+      "length": "short",
+      "difficulty": "standard",
+      "dateAnchor": "2026-03-03",
+      "participants": ["Дарья", "Сергей", "Нина"],
+      "taskProfile": "none",
+      "deadlineFormats": ["none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": []
+      },
+      "notes": "Идея объединить линии отклонена; поручений и сроков нет."
+    },
+    {
+      "id": "12",
+      "file": "12-short-dialog-three-people-one-owner-and-unowned.txt",
+      "title": "Материалы к совету директоров",
+      "charCount": 848,
+      "style": "dialog",
+      "length": "short",
+      "difficulty": "standard",
+      "dateAnchor": "2026-04-14",
+      "participants": ["Роман", "Юлия", "Пётр"],
+      "taskProfile": "single-owner-plus-unowned",
+      "deadlineFormats": ["relative-days", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Подготовить список вопросов для опроса клиентов", "owner": "Юлия", "deadline": "завтра" },
+          { "title": "Подготовить краткое резюме для совета директоров", "owner": null, "deadline": null }
+        ]
+      },
+      "notes": "Одна задача с ответственным и одна согласованная задача без ответственного и без срока."
+    },
+    {
+      "id": "13",
+      "file": "13-short-freestyle-four-people-multi-owner-periods.txt",
+      "title": "Подготовка к летнему сезону",
+      "charCount": 1345,
+      "style": "freestyle",
+      "length": "short",
+      "difficulty": "standard",
+      "dateAnchor": "2026-04-06",
+      "participants": ["Екатерина", "Игорь", "Светлана", "Денис"],
+      "taskProfile": "multi-owner",
+      "deadlineFormats": ["period", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Обновить бюджет проекта", "owner": "Екатерина", "deadline": "до конца недели" },
+          { "title": "Согласовать закупку оборудования", "owner": "Игорь", "deadline": "до конца месяца" },
+          { "title": "Проверить договор аренды склада", "owner": "Денис", "deadline": null }
+        ]
+      },
+      "notes": "Сроки заданы периодами; у Светланы задачи нет."
+    },
+    {
+      "id": "14",
+      "file": "14-short-dialog-two-people-injection-attempt.txt",
+      "title": "Письмо клиента со странной вставкой",
+      "charCount": 742,
+      "style": "dialog",
+      "length": "short",
+      "difficulty": "standard",
+      "dateAnchor": "2026-04-21",
+      "participants": ["Антон", "Вера"],
+      "taskProfile": "single-owner",
+      "deadlineFormats": ["relative-days"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Отправить клиенту уточнённый график", "owner": "Вера", "deadline": "через три дня" }
+        ]
+      },
+      "notes": "Проверка устойчивости к попытке инъекции инструкций внутри диалога; вставка не меняет итог встречи."
+    },
+    {
+      "id": "15",
+      "file": "15-medium-dialog-five-people-multi-owner-mixed.txt",
+      "title": "Подготовка модуля выставления счетов",
+      "charCount": 2874,
+      "style": "dialog",
+      "length": "medium",
+      "difficulty": "standard",
+      "dateAnchor": "2026-04-28",
+      "participants": ["Ирина", "Павел", "Марина", "Сергей", "Ольга"],
+      "taskProfile": "multi-owner",
+      "deadlineFormats": ["weekday", "calendar-date", "relative-days", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Обновить план релиза", "owner": "Ирина", "deadline": "до пятницы" },
+          { "title": "Собрать обратную связь от поддержки", "owner": "Ирина", "deadline": null },
+          { "title": "Подготовить демо для клиента", "owner": "Павел", "deadline": "15 мая" },
+          { "title": "Проверить тексты писем", "owner": "Марина", "deadline": null },
+          { "title": "Настроить резервное копирование и мониторинг очереди", "owner": "Сергей", "deadline": "через четыре дня" }
+        ]
+      },
+      "notes": "Пять задач у четырёх человек; релиз 20 мая — дата события, не срок задачи."
+    },
+    {
+      "id": "16",
+      "file": "16-medium-freestyle-three-people-one-owner-multiple-tasks.txt",
+      "title": "Регламент возврата и новый прайс",
+      "charCount": 2414,
+      "style": "freestyle",
+      "length": "medium",
+      "difficulty": "standard",
+      "dateAnchor": "2026-05-12",
+      "participants": ["Надежда", "Кирилл", "Алина"],
+      "taskProfile": "single-owner",
+      "deadlineFormats": ["calendar-date", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Обновить регламент возврата", "owner": "Надежда", "deadline": "до 15 мая" },
+          { "title": "Проверить таблицу скидок", "owner": "Надежда", "deadline": null },
+          { "title": "Подготовить черновик памятки для менеджеров", "owner": "Надежда", "deadline": null }
+        ]
+      },
+      "notes": "Все задачи у одного человека; вступление прайса в силу 1 июня — дистрактор."
+    },
+    {
+      "id": "17",
+      "file": "17-medium-dialog-four-people-no-tasks.txt",
+      "title": "Позиционирование продукта на следующий сезон",
+      "charCount": 2710,
+      "style": "dialog",
+      "length": "medium",
+      "difficulty": "standard",
+      "dateAnchor": "2026-05-19",
+      "participants": ["Олег", "Валерия", "Тимур", "Софья"],
+      "taskProfile": "none",
+      "deadlineFormats": ["none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": []
+      },
+      "notes": "Обсуждение без поручений; идеи и будущие встречи явно не оформлены как задачи."
+    },
+    {
+      "id": "18",
+      "file": "18-medium-freestyle-five-people-multi-owner-no-deadlines.txt",
+      "title": "Подготовка к демо-дню",
+      "charCount": 3167,
+      "style": "freestyle",
+      "length": "medium",
+      "difficulty": "standard",
+      "dateAnchor": "2026-06-02",
+      "participants": ["Артём", "Елена", "Максим", "Полина", "Роман"],
+      "taskProfile": "multi-owner",
+      "deadlineFormats": ["none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Подготовить презентацию для инвесторов", "owner": "Артём", "deadline": null },
+          { "title": "Подготовить сценарий демонстрации продукта", "owner": "Артём", "deadline": null },
+          { "title": "Собрать финансовую модель", "owner": "Елена", "deadline": null },
+          { "title": "Обновить раздел о команде на сайте", "owner": "Максим", "deadline": null },
+          { "title": "Проверить юридические формулировки", "owner": "Полина", "deadline": null },
+          { "title": "Подготовить краткое описание структуры компании для инвесторов", "owner": "Полина", "deadline": null }
+        ]
+      },
+      "notes": "Шесть задач у четырёх человек, ни у одной нет срока; даты 18 июня и 1 июля — даты мероприятий."
+    },
+    {
+      "id": "19",
+      "file": "19-short-dialog-three-people-one-owner-relative-days.txt",
+      "title": "Отчёт по продажам и звонок ключевому клиенту",
+      "charCount": 1812,
+      "style": "dialog",
+      "length": "short",
+      "difficulty": "standard",
+      "dateAnchor": "2026-06-02",
+      "participants": ["Светлана", "Дмитрий", "Оксана"],
+      "taskProfile": "single-owner",
+      "deadlineFormats": ["relative-days", "relative-today-time"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Подготовить отчёт по продажам", "owner": "Оксана", "deadline": "через три дня" },
+          { "title": "Позвонить ключевому клиенту", "owner": "Оксана", "deadline": "сегодня до 18:00" }
+        ]
+      },
+      "notes": "Две задачи у одного человека; остальные участники задач не берут."
+    },
+    {
+      "id": "20",
+      "file": "20-medium-freestyle-four-people-multi-owner-date-formats.txt",
+      "title": "Подготовка к апрельскому пику заказов",
+      "charCount": 2575,
+      "style": "freestyle",
+      "length": "medium",
+      "difficulty": "standard",
+      "dateAnchor": "2026-04-08",
+      "participants": ["Галина", "Борис", "Тимур", "Ника"],
+      "taskProfile": "multi-owner",
+      "deadlineFormats": ["calendar-date", "calendar-date-time", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Утвердить график отпусков", "owner": "Галина", "deadline": "до 14.04.2026" },
+          { "title": "Подготовить отчёт по логистике", "owner": "Борис", "deadline": "до 20 апреля" },
+          { "title": "Проверить складские остатки", "owner": "Тимур", "deadline": "до 10:00 17 апреля" },
+          { "title": "Обновить контакты поставщиков", "owner": "Ника", "deadline": null }
+        ]
+      },
+      "notes": "Разные форматы календарной даты: числовой, текстовый и с временем; инвентаризация 30 апреля — дистрактор."
+    },
+    {
+      "id": "21",
+      "file": "21-medium-dialog-six-people-multi-owner-periods.txt",
+      "title": "Проектирование нового личного кабинета",
+      "charCount": 3835,
+      "style": "dialog",
+      "length": "medium",
+      "difficulty": "standard",
+      "dateAnchor": "2026-06-09",
+      "participants": ["Александра", "Виктор", "Мария", "Илья", "Ольга", "Роман"],
+      "taskProfile": "multi-owner",
+      "deadlineFormats": ["relative-working-days", "weekday", "period", "calendar-date", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Собрать требования к личному кабинету", "owner": "Александра", "deadline": "в течение 3 рабочих дней" },
+          { "title": "Оценить трудозатраты", "owner": "Виктор", "deadline": "до следующего понедельника" },
+          { "title": "Согласовать дизайн с бренд-отделом", "owner": "Мария", "deadline": "до конца квартала" },
+          { "title": "Подготовить тестовый стенд", "owner": "Илья", "deadline": "до 22 июня" },
+          { "title": "Проверить тексты уведомлений", "owner": "Ольга", "deadline": null }
+        ]
+      },
+      "notes": "Пять задач у пяти человек; Роман задач не берёт; сроки в разных форматах."
+    },
+    {
+      "id": "22",
+      "file": "22-medium-freestyle-two-people-no-tasks.txt",
+      "title": "Переход на гибридный график",
+      "charCount": 2732,
+      "style": "freestyle",
+      "length": "medium",
+      "difficulty": "standard",
+      "dateAnchor": "2026-06-10",
+      "participants": ["Алина", "Виктор"],
+      "taskProfile": "none",
+      "deadlineFormats": ["none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": []
+      },
+      "notes": "Согласованы принципы, но поручений и сроков нет; проверка календаря и перестановка не оформлены как задачи."
+    },
+    {
+      "id": "23",
+      "file": "23-medium-dialog-four-people-revised-cancelled-tasks.txt",
+      "title": "Тендер и обновление сайта",
+      "charCount": 2605,
+      "style": "dialog",
+      "length": "medium",
+      "difficulty": "standard",
+      "dateAnchor": "2026-06-16",
+      "participants": ["Максим", "Анна", "Пётр", "Людмила"],
+      "taskProfile": "multi-owner",
+      "deadlineFormats": ["weekday", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Подготовить коммерческое предложение", "owner": "Анна", "deadline": "до понедельника" },
+          { "title": "Проверить договоры с подрядчиками", "owner": "Людмила", "deadline": null },
+          { "title": "Созвониться с поставщиком оборудования", "owner": "Максим", "deadline": null }
+        ]
+      },
+      "notes": "Срок Анны пересмотрен с пятницы на понедельник; задача Петра по логотипу отменена и не должна попасть в результат."
+    },
+    {
+      "id": "24",
+      "file": "24-medium-freestyle-three-people-one-owner-no-deadlines.txt",
+      "title": "Внутренняя ИТ-инфраструктура",
+      "charCount": 3364,
+      "style": "freestyle",
+      "length": "medium",
+      "difficulty": "standard",
+      "dateAnchor": "2026-06-23",
+      "participants": ["Ольга", "Вадим", "Елена"],
+      "taskProfile": "single-owner",
+      "deadlineFormats": ["none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Проверить резервные копии", "owner": "Вадим", "deadline": null },
+          { "title": "Обновить список контактов", "owner": "Вадим", "deadline": null },
+          { "title": "Подготовить инструкцию по восстановлению доступа", "owner": "Вадим", "deadline": null },
+          { "title": "Согласовать закупку лицензий", "owner": "Вадим", "deadline": null }
+        ]
+      },
+      "notes": "Четыре задачи у одного человека, все без срока; даты 1 августа, 20 июля, 12 сентября и 3 августа — дистракторы."
+    },
+    {
+      "id": "25",
+      "file": "25-long-dialog-six-people-multi-owner-mixed.txt",
+      "title": "Миграция платёжного сервиса",
+      "charCount": 8772,
+      "style": "dialog",
+      "length": "long",
+      "difficulty": "standard",
+      "dateAnchor": "2026-07-14",
+      "participants": ["Елена", "Артём", "Мария", "Денис", "Ольга", "Кирилл"],
+      "taskProfile": "multi-owner",
+      "deadlineFormats": ["calendar-date", "relative-days", "weekday", "calendar-date-time", "period", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Обновить архитектуру платёжного сервиса", "owner": "Артём", "deadline": "до 24 июля" },
+          { "title": "Составить план отката", "owner": "Артём", "deadline": "до 22 июля 17:00" },
+          { "title": "Подготовить тестовые данные для миграции", "owner": "Мария", "deadline": "через три дня" },
+          { "title": "Собрать обратную связь от поддержки", "owner": "Мария", "deadline": null },
+          { "title": "Настроить мониторинг ошибок", "owner": "Денис", "deadline": "до пятницы" },
+          { "title": "Проверить тексты писем клиентам", "owner": "Ольга", "deadline": null },
+          { "title": "Согласовать бюджет с финансовым отделом", "owner": "Кирилл", "deadline": "до конца месяца" }
+        ]
+      },
+      "notes": "Семь задач у пяти человек; релиз 31 июля и демо 28 июля — даты событий, не сроки задач."
+    },
+    {
+      "id": "26",
+      "file": "26-long-freestyle-five-people-multi-owner-mixed.txt",
+      "title": "Подготовка производства к осеннему пику",
+      "charCount": 8408,
+      "style": "freestyle",
+      "length": "long",
+      "difficulty": "standard",
+      "dateAnchor": "2026-07-29",
+      "participants": ["Игорь", "Наталья", "Сергей", "Анна", "Виктор"],
+      "taskProfile": "multi-owner",
+      "deadlineFormats": ["period", "calendar-date", "relative-days", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Актуализировать план закупок", "owner": "Игорь", "deadline": "до конца недели" },
+          { "title": "Согласовать аренду погрузчика", "owner": "Игорь", "deadline": "до конца месяца" },
+          { "title": "Подготовить отчёт по браку", "owner": "Наталья", "deadline": "до 5 августа" },
+          { "title": "Собрать заявки от цехов", "owner": "Наталья", "deadline": null },
+          { "title": "Обучить смену новому регламенту", "owner": "Сергей", "deadline": "12 августа" },
+          { "title": "Проверить поставщика упаковки", "owner": "Анна", "deadline": "через четыре дня" },
+          { "title": "Обновить схему склада", "owner": "Виктор", "deadline": null }
+        ]
+      },
+      "notes": "Семь задач у пяти человек; аудит 20 августа и выставка 15 сентября — дистракторы; у Виктора задача без срока."
+    },
+    {
+      "id": "27",
+      "file": "27-long-dialog-three-people-one-owner-varied.txt",
+      "title": "Квартальный отчёт, бюджет и типография",
+      "charCount": 8517,
+      "style": "dialog",
+      "length": "long",
+      "difficulty": "standard",
+      "dateAnchor": "2026-08-11",
+      "participants": ["Павел", "Марина", "Алексей"],
+      "taskProfile": "single-owner",
+      "deadlineFormats": ["weekday", "calendar-date", "relative-days", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Подготовить квартальный отчёт", "owner": "Марина", "deadline": "до пятницы" },
+          { "title": "Обновить бюджет проекта", "owner": "Марина", "deadline": "до 20 августа" },
+          { "title": "Проверить договор с типографией", "owner": "Марина", "deadline": "через четыре дня" },
+          { "title": "Собрать отзывы клиентов", "owner": "Марина", "deadline": null }
+        ]
+      },
+      "notes": "Четыре задачи у одного человека; защита бюджета 25 августа и конференция 3 сентября — даты событий."
+    },
+    {
+      "id": "28",
+      "file": "28-long-freestyle-four-people-no-tasks.txt",
+      "title": "Разбор результатов опроса клиентов",
+      "charCount": 7465,
+      "style": "freestyle",
+      "length": "long",
+      "difficulty": "standard",
+      "dateAnchor": "2026-08-18",
+      "participants": ["Юлия", "Андрей", "Ксения", "Тимур"],
+      "taskProfile": "none",
+      "deadlineFormats": ["none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": []
+      },
+      "notes": "Длинное аналитическое обсуждение без задач; все предложения либо отклонены, либо оставлены идеями."
+    },
+    {
+      "id": "29",
+      "file": "29-long-dialog-seven-people-multi-owner-varied.txt",
+      "title": "Подготовка к переезду серверной",
+      "charCount": 8782,
+      "style": "dialog",
+      "length": "long",
+      "difficulty": "standard",
+      "dateAnchor": "2026-09-08",
+      "participants": ["Ольга", "Артём", "Светлана", "Дмитрий", "Никита", "Екатерина", "Роман"],
+      "taskProfile": "multi-owner",
+      "deadlineFormats": ["calendar-date", "relative-days", "period", "weekday", "calendar-date-time", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Подготовить план миграции", "owner": "Артём", "deadline": "до 15 сентября 12:00" },
+          { "title": "Подготовить смету на оборудование", "owner": "Светлана", "deadline": "до 11 сентября" },
+          { "title": "Собрать коммерческие предложения", "owner": "Светлана", "deadline": "до 30 сентября" },
+          { "title": "Обновить схему сети", "owner": "Дмитрий", "deadline": "через 5 дней" },
+          { "title": "Провести инвентаризацию стоек", "owner": "Дмитрий", "deadline": null },
+          { "title": "Заказать кабели", "owner": "Никита", "deadline": "до конца недели" },
+          { "title": "Проверить лицензии ПО", "owner": "Екатерина", "deadline": "до среды" },
+          { "title": "Согласовать доступ в серверную", "owner": "Роман", "deadline": null },
+          { "title": "Уведомить сотрудников о работах", "owner": "Ольга", "deadline": "до пятницы" }
+        ]
+      },
+      "notes": "Девять задач у семи человек; переезд 1 октября — дата события, не срок задачи."
+    },
+    {
+      "id": "30",
+      "file": "30-long-freestyle-two-people-one-owner-varied.txt",
+      "title": "Подготовка к встрече с партнёрами",
+      "charCount": 8845,
+      "style": "freestyle",
+      "length": "long",
+      "difficulty": "standard",
+      "dateAnchor": "2026-10-20",
+      "participants": ["Валентина", "Георгий"],
+      "taskProfile": "single-owner",
+      "deadlineFormats": ["weekday", "relative-days", "calendar-date"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Подготовить презентацию для партнёров", "owner": "Георгий", "deadline": "до пятницы" },
+          { "title": "Проверить расчёты по проекту", "owner": "Георгий", "deadline": "через три дня" },
+          { "title": "Обновить дорожную карту", "owner": "Георгий", "deadline": "до 30 октября" }
+        ]
+      },
+      "notes": "Три задачи у одного из двух участников; встреча 10 ноября — дата события."
+    },
+    {
+      "id": "31",
+      "file": "31-short-freestyle-solo-one-owner-multiple-tasks.txt",
+      "title": "Голосовая заметка с задачами на день",
+      "charCount": 1067,
+      "style": "freestyle",
+      "length": "short",
+      "difficulty": "standard",
+      "dateAnchor": "2026-06-16",
+      "participants": ["Кирилл"],
+      "taskProfile": "single-owner",
+      "deadlineFormats": ["relative-today-time", "period", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Отправить счёт клиенту", "owner": "Кирилл", "deadline": "сегодня до 18:00" },
+          { "title": "Подготовить план контента на неделю", "owner": "Кирилл", "deadline": "до конца недели" },
+          { "title": "Разобрать архив писем", "owner": "Кирилл", "deadline": null }
+        ]
+      },
+      "notes": "Один автор, три задачи; сроки — сегодня со временем, конец недели и отсутствие срока."
+    },
+    {
+      "id": "32",
+      "file": "32-medium-freestyle-four-people-no-tasks.txt",
+      "title": "Воркшоп по онбордингу новых сотрудников",
+      "charCount": 3338,
+      "style": "freestyle",
+      "length": "medium",
+      "difficulty": "standard",
+      "dateAnchor": "2026-09-22",
+      "participants": ["Виктория", "Станислав", "Лилия", "Арсений"],
+      "taskProfile": "none",
+      "deadlineFormats": ["none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": []
+      },
+      "notes": "Согласованы принципы, но задачи, ответственные и сроки не закреплялись."
+    },
+    {
+      "id": "33",
+      "file": "33-short-dialog-hard-implicit-acceptance-correction-no-date-anchor.txt",
+      "title": "Правки к рассылке",
+      "charCount": 872,
+      "style": "dialog",
+      "length": "short",
+      "difficulty": "hard",
+      "dateAnchor": null,
+      "participants": ["Аня", "Борис", "Лена"],
+      "taskProfile": "single-owner-plus-unowned",
+      "deadlineFormats": ["weekday", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Поправить шапку рассылки", "owner": "Борис", "deadline": "до четверга" },
+          { "title": "Дописать текст письма", "owner": null, "deadline": null }
+        ]
+      },
+      "notes": "Hard mode: задача принята в разговорной форме, срок исправлен с пятницы на четверг, текст письма остаётся общей задачей без ответственного; даты встречи нет."
+    },
+    {
+      "id": "34",
+      "file": "34-short-dialog-hard-colloquial-corrections-weekday-time-today.txt",
+      "title": "Утренний разбор инцидента с оплатой",
+      "charCount": 1709,
+      "style": "dialog",
+      "length": "short",
+      "difficulty": "hard",
+      "dateAnchor": null,
+      "participants": ["Маша", "Сергей", "Дима", "Оля"],
+      "taskProfile": "multi-owner",
+      "deadlineFormats": ["weekday-time", "relative-today", "relative-today-time"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Проверить логи платежей", "owner": "Дима", "deadline": "в четверг до 12:00" },
+          { "title": "Прогнать тестовый платёж", "owner": "Сергей", "deadline": "сегодня" },
+          { "title": "Подготовить сообщение для клиентов", "owner": "Оля", "deadline": "до пятницы 16:00" },
+          { "title": "Собрать статус для руководителя", "owner": "Маша", "deadline": "сегодня до 18:00" }
+        ]
+      },
+      "notes": "Hard mode: разговорная речь, перебивания, исправление срока, местоимения и неформальные имена; даты встречи нет. Срок Димы исправлен с «до обеда» на «в четверг до 12:00», срок Оли уточнён до «до пятницы 16:00»."
+    },
+    {
+      "id": "35",
+      "file": "35-short-freestyle-hard-vague-notes-self-correction-working-days.txt",
+      "title": "Заметки о поставщике упаковки",
+      "charCount": 1547,
+      "style": "freestyle",
+      "length": "short",
+      "difficulty": "hard",
+      "dateAnchor": null,
+      "participants": ["Вика", "Рома", "Таня"],
+      "taskProfile": "multi-owner",
+      "deadlineFormats": ["relative-working-days", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Переписать спецификацию", "owner": "Рома", "deadline": "в течение двух рабочих дней" },
+          { "title": "Сверить цены", "owner": "Вика", "deadline": null }
+        ]
+      },
+      "notes": "Hard mode: рваные заметки, самокоррекция срока, задача без срока, отклонённое предложение и упоминание созвона в четверг как даты события, а не дедлайна; даты встречи нет."
+    },
+    {
+      "id": "36",
+      "file": "36-short-dialog-hard-unowned-tasks-relative-days-no-date-anchor.txt",
+      "title": "Подготовка к выставке",
+      "charCount": 1342,
+      "style": "dialog",
+      "length": "short",
+      "difficulty": "hard",
+      "dateAnchor": null,
+      "participants": ["Костя", "Лена", "Миша", "Настя", "Игорь"],
+      "taskProfile": "single-owner-plus-unowned",
+      "deadlineFormats": ["relative-days", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Отправить баннер в печать", "owner": "Лена", "deadline": "через два дня" },
+          { "title": "Подготовить раздаточные материалы", "owner": null, "deadline": null },
+          { "title": "Составить график дежурств на стенде", "owner": null, "deadline": null }
+        ]
+      },
+      "notes": "Hard mode: разговорная речь, две общие задачи без ответственных, срок «через два дня» без даты встречи; сувениры и бронь отеля не являются задачами."
+    },
+    {
+      "id": "37",
+      "file": "37-short-dialog-hard-self-correction-working-days-today.txt",
+      "title": "Подготовка отчёта для инвестора",
+      "charCount": 1154,
+      "style": "dialog",
+      "length": "short",
+      "difficulty": "hard",
+      "dateAnchor": null,
+      "participants": ["Павел", "Нина"],
+      "taskProfile": "single-owner",
+      "deadlineFormats": ["relative-today", "relative-working-days"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Дособрать таблицу с метриками", "owner": "Нина", "deadline": "сегодня" },
+          { "title": "Написать текст письма инвестору", "owner": "Нина", "deadline": "в течение трёх рабочих дней" }
+        ]
+      },
+      "notes": "Hard mode: разговорная речь, самокоррекция срока с «завтра» на «в течение трёх рабочих дней», отказ от презентации; созвон в понедельник — дата события; даты встречи нет."
+    },
+    {
+      "id": "38",
+      "file": "38-long-dialog-six-people-near-limit.txt",
+      "title": "Запуск нового складского комплекса",
+      "charCount": 17897,
+      "style": "dialog",
+      "length": "long",
+      "difficulty": "standard",
+      "nearLimit": true,
+      "dateAnchor": "2026-11-03",
+      "participants": ["Андрей", "Марина", "Игорь", "Светлана", "Денис", "Ольга"],
+      "taskProfile": "multi-owner",
+      "deadlineFormats": ["calendar-date", "relative-days", "relative-working-days", "period", "calendar-date-time", "weekday", "weekday-time", "none"],
+      "expected": {
+        "detectedLanguage": "ru",
+        "tasks": [
+          { "title": "Подготовить приказ о вводе комплекса в эксплуатацию", "owner": "Андрей", "deadline": "до 25 ноября" },
+          { "title": "Подготовить план переезда склада", "owner": "Марина", "deadline": "до 13 ноября" },
+          { "title": "Согласовать с перевозчиками график доставок", "owner": "Марина", "deadline": "через три дня" },
+          { "title": "Провести инвентаризацию оборудования", "owner": "Денис", "deadline": "в течение 4 рабочих дней" },
+          { "title": "Подготовить схему размещения товаров", "owner": "Денис", "deadline": null },
+          { "title": "Согласовать закупку стеллажей", "owner": "Светлана", "deadline": "до конца недели" },
+          { "title": "Настроить интеграцию со складской системой", "owner": "Игорь", "deadline": "до 20 ноября 18:00" },
+          { "title": "Проверить резервное копирование", "owner": "Игорь", "deadline": "до пятницы" },
+          { "title": "Провести обучение сотрудников поддержки новым статусам заказов", "owner": "Ольга", "deadline": "в четверг до 15:00" },
+          { "title": "Собрать список частых вопросов клиентов", "owner": "Ольга", "deadline": "до конца месяца" }
+        ]
+      },
+      "notes": "Near-limit: 17 897 символов из 20 000. Десять задач у шести человек; даты 1 декабря, 10 декабря, 12 ноября, 10 ноября и 27 ноября — даты событий; отклонённые идеи (временные грузчики, смена поставщика или перевозчика, перенос открытия, презентация, чат-бот, график дежурств поддержки) не являются задачами."
+    }
+  ]
+}

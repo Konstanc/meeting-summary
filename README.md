@@ -12,6 +12,7 @@ The application is configured to deploy as **one Vercel project** at the reposit
 - Binding specification: [`spec/meeting-summary.spec.md`](spec/meeting-summary.spec.md)
 - Implementation plan and recorded decisions: [`docs/implementation-plan.md`](docs/implementation-plan.md)
 - Project working rules: [`AGENTS.md`](AGENTS.md)
+- Russian example transcript corpus and expected task manifest: [`examples/README.md`](examples/README.md)
 
 ---
 
@@ -95,7 +96,7 @@ Other routing behavior:
 - **Input card**
   - Labelled multiline textarea with a helper placeholder (never prefilled with example text).
   - Live character counter using raw `text.length` against `limits.maxInputChars` from `MeResponse`; at ≥ 90% a highlighted counter plus a textual "Near the character limit" indicator appears (not color alone). Over the limit, an excess message is shown, the field is marked invalid, and Summarize is disabled while no request is sent. Empty/whitespace-only submission shows a localized inline message and sends nothing.
-  - **Upload `.txt` or `.md` file** button with a hint ("Up to 256 KB. The file replaces the current text."). File reading is client-side; on success the file content replaces the textarea unconditionally and the file input resets. Extension, size, binary/NUL, UTF-8, read, and decoded-length errors are localized and preserve the existing text.
+  - **Upload `.txt` or `.md` file** button. File reading is client-side; on success the file content replaces the textarea unconditionally and the file input resets. Extension, size, binary/NUL, UTF-8, read, and decoded-length errors are localized and preserve the existing text.
   - **Output language** select with exactly three options in order: `Auto`, `English (en)`, `Russian (ru)`, defaulting to `Auto`. Choosing an override shows an "override active" hint and a helper that changing the language does not re-run automatically; if a displayed result's `meta.outputLanguage` differs from the current selection, a mismatch hint is shown. It never auto-submits.
   - There are **no provider or model selects**. The app always uses OpenCode with the configured `OPENCODE_MODEL`.
   - **Summarize** button with an inline spinner inside the button while a request is in flight; a visually hidden `role="status"` / `aria-live="polite"` "Summarizing…" status remains for assistive technology. The button is disabled and double submission is prevented. Editing the textarea or output language during loading is allowed; the in-flight request uses the snapshot captured at submission (trimmed text and output language at that moment).
@@ -194,6 +195,9 @@ TypeScript is pinned to the latest 6.x (`6.0.3`) because `ts-jest` 29.4.15 (late
   .gitignore                         # ignores .env*, except .env.example
   docs/
     implementation-plan.md           # ordered plan, decisions, testing strategy
+  examples/
+    README.md                        # Russian transcript corpus guide and coverage matrix
+    ru/                              # 38 Russian transcripts + manifest.json
   spec/
     meeting-summary.spec.md          # binding specification (amended for single OpenCode provider)
     source/                          # original source spec documents
@@ -970,7 +974,7 @@ Set-Cookie: ms_session=<opaque-token>; Max-Age=2592000; Path=/; HttpOnly; SameSi
 curl -sS -b "$COOKIES" "$BASE/api/auth/me"
 ```
 
-Expected: `200 MeResponse` with `providers`, `usage`, and `limits`. Without a session cookie, `/api/auth/me` and `/api/summaries` return `401` with `{"error":{"code":"UNAUTHENTICATED","message":"Authentication required"}}`.
+Expected: `200 MeResponse` with `provider`, `usage`, and `limits` (there is no `providers` map). Without a session cookie, `/api/auth/me` and `/api/summaries` return `401` with `{"error":{"code":"UNAUTHENTICATED","message":"Authentication required"}}`.
 
 #### 4. JSON-only mutations (415) and no-Origin JSON success
 
@@ -1603,6 +1607,8 @@ The full repository tree is in [2.2 Repository layout](#22-repository-layout). K
 | [`spec/meeting-summary.spec.md`](spec/meeting-summary.spec.md) | Binding consolidated specification (requirements, API, data model, prompt, testing, acceptance criteria). |
 | `spec/source/` | Original source specification documents retained alongside the consolidated spec. |
 | [`docs/implementation-plan.md`](docs/implementation-plan.md) | Ordered delivery plan, architecture, resolved implementation decisions, testing strategy, risks, and follow-ups. |
+| [`examples/README.md`](examples/README.md) | Russian-language example transcript corpus guide, coverage matrix, and manifest conventions. |
+| [`examples/ru/manifest.json`](examples/ru/manifest.json) | Machine-readable metadata and expected task outlines for the 38 example transcripts. |
 | [`AGENTS.md`](AGENTS.md) | Project guardrails and workflow instructions for contributors/agents. |
 | [`README.md`](README.md) | This document: setup, deployment runbook, decisions, prompt design, limitations, next steps, testing. |
 | [`package.json`](package.json) | Root workspace scripts (`dev`, `build`, `build:vercel`, `typecheck`, `test`, `db:generate`). |

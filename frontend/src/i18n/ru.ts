@@ -69,7 +69,6 @@ export const ru: Translations = {
     overLimit: "Превышен лимит на {{excess}} символов. Максимум: {{max}} символов.",
     emptyError: "Требуется текст встречи. Введите текст.",
     uploadButton: "Загрузить файл .txt или .md",
-    uploadHint: "До 256 КБ. Файл заменит текущий текст.",
     uploadErrors: {
       extension: "Поддерживаются только файлы .txt и .md.",
       size: "Файл слишком большой. Максимальный размер — 256 КБ.",
