@@ -319,7 +319,7 @@ describe("workspace options, loading and results", () => {
     expect(screen.getByTestId("result-panel")).toHaveTextContent("Detected language: Unknown");
   });
 
-  it("copies the whole result from a hover-only button in the result panel", async () => {
+  it("copies the whole result from the always-visible button in the result panel", async () => {
     const user = userEvent.setup();
     renderApp({
       me: createMe(),
@@ -343,9 +343,11 @@ describe("workspace options, loading and results", () => {
 
     const panel = await screen.findByTestId("result-panel");
     const copyButton = within(panel).getByRole("button", { name: "Copy summary" });
-    expect(panel).toHaveClass("group");
-    expect(copyButton).toHaveClass("opacity-0");
-    expect(copyButton).toHaveClass("group-hover:opacity-100");
+    expect(panel).not.toHaveClass("group");
+    expect(copyButton).not.toHaveClass("opacity-0");
+    expect(copyButton).not.toHaveClass("hidden");
+    expect(copyButton).not.toHaveClass("invisible");
+    expect(copyButton).not.toHaveClass("group-hover:opacity-100");
     expect(copyButton.querySelector("svg")).toBeInTheDocument();
 
     await user.click(copyButton);
@@ -414,33 +416,39 @@ describe("workspace options, loading and results", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("uses the detected language for headings even with an explicit output-language override", async () => {
+  it("uses the explicit output language over the detected language for headings and task labels", async () => {
     const user = userEvent.setup();
+    await resetI18n("ru");
     renderApp({
-      me: createMe(),
+      me: createMe({ uiLanguage: "ru" }),
       handler: (request) =>
         request.url === "/api/summaries"
           ? {
               status: 200,
               body: createSummaryResponse({
                 summary: "English summary",
+                tasks: [{ title: "Task A", owner: "Anya", deadline: "Friday" }],
                 meta: { outputLanguage: "en", detectedLanguage: "ru" },
               }),
             }
           : null,
     });
-    await workspaceReady();
-    fireEvent.change(screen.getByLabelText("Meeting transcript"), { target: { value: "Notes" } });
-    await user.selectOptions(screen.getByLabelText("Output language"), "en");
-    await user.click(screen.getByRole("button", { name: "Summarize" }));
+    await screen.findByLabelText("Текст встречи");
+    fireEvent.change(screen.getByLabelText("Текст встречи"), { target: { value: "Notes" } });
+    await user.selectOptions(screen.getByLabelText("Язык результата"), "en");
+    await user.click(screen.getByRole("button", { name: "Создать конспект" }));
 
     const panel = await screen.findByTestId("result-panel");
+    expect(within(panel).getByRole("heading", { name: "Meeting Summary" })).toBeInTheDocument();
+    expect(within(panel).getByRole("heading", { name: "Tasks" })).toBeInTheDocument();
     expect(
-      within(panel).getByRole("heading", { name: "Краткое содержание встречи" }),
-    ).toBeInTheDocument();
-    expect(within(panel).getByRole("heading", { name: "Задачи" })).toBeInTheDocument();
-    expect(within(panel).queryByRole("heading", { name: "Meeting Summary" })).not.toBeInTheDocument();
-    expect(within(panel).queryByRole("heading", { name: "Tasks" })).not.toBeInTheDocument();
+      within(panel).queryByRole("heading", { name: "Краткое содержание встречи" }),
+    ).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("heading", { name: "Задачи" })).not.toBeInTheDocument();
+    expect(within(panel).getByText("Anya — Task A")).toBeInTheDocument();
+    expect(within(panel).getByText("Deadline: Friday")).toBeInTheDocument();
+    expect(within(panel).queryByText("Срок: Friday")).not.toBeInTheDocument();
+    expect(within(panel).getByText(/Определённый язык: русский/i)).toBeInTheDocument();
   });
 });
 

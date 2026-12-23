@@ -8,13 +8,14 @@ type CopyState = "idle" | "copied" | "failed";
 const COPY_FEEDBACK_MS = 2000;
 
 /**
- * Result-panel headings and task labels follow the transcript's detected language
- * when it has a local dictionary, overriding the selected UI language. Falls back
- * to an explicit output-language override, then English.
+ * Result-panel headings and task labels follow the result display language:
+ * an explicit output-language override wins, otherwise the transcript's detected
+ * language when it has a local dictionary, otherwise English. This intentionally
+ * overrides the selected UI language for result content only.
  */
 function resultLanguage(result: SummaryResponse): UiLanguage {
-  if (isUiLanguage(result.meta.detectedLanguage)) return result.meta.detectedLanguage;
   if (result.meta.outputLanguage !== "auto") return result.meta.outputLanguage;
+  if (isUiLanguage(result.meta.detectedLanguage)) return result.meta.detectedLanguage;
   return "en";
 }
 
@@ -86,7 +87,7 @@ export function ResultPanel({
 
   return (
     <section
-      className="group relative space-y-5 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+      className="relative space-y-5 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
       aria-label={resultT("result.summaryHeading")}
       data-testid="result-panel"
     >
@@ -104,7 +105,7 @@ export function ResultPanel({
           onClick={() => void copyResult()}
           aria-label={t("result.copySummary")}
           title={copyLabel}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 opacity-0 shadow-sm transition-opacity hover:bg-slate-50 focus-visible:opacity-100 group-hover:opacity-100"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 shadow-sm transition-colors hover:bg-slate-50"
           data-testid="copy-summary-button"
         >
           {copyState === "copied" ? (

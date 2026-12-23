@@ -7,6 +7,7 @@ export type AuthValidationError =
   | "usernameInvalid"
   | "passwordRequired"
   | "passwordLength"
+  | "confirmRequired"
   | "confirmMismatch";
 
 export const AUTH_VALIDATION_KEYS = {
@@ -14,6 +15,7 @@ export const AUTH_VALIDATION_KEYS = {
   usernameInvalid: "auth.validation.usernameInvalid",
   passwordRequired: "auth.validation.passwordRequired",
   passwordLength: "auth.validation.passwordLength",
+  confirmRequired: "auth.validation.confirmRequired",
   confirmMismatch: "auth.validation.confirmMismatch",
 } as const;
 
@@ -31,6 +33,13 @@ export function validatePassword(password: string): AuthValidationError | null {
   if (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
     return "passwordLength";
   }
+  return null;
+}
+
+/** Registration password confirmation: required and must match exactly. */
+export function validateConfirmPassword(confirmation: string, password: string): AuthValidationError | null {
+  if (confirmation.length === 0) return "confirmRequired";
+  if (confirmation !== password) return "confirmMismatch";
   return null;
 }
 

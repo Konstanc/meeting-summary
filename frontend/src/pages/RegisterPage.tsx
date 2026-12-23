@@ -3,7 +3,12 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
-import { validatePassword, validateUsername, type AuthValidationError } from "../auth/validation";
+import {
+  validateConfirmPassword,
+  validatePassword,
+  validateUsername,
+  type AuthValidationError,
+} from "../auth/validation";
 import { AuthField } from "../components/AuthField";
 import { AuthLayout } from "../components/AuthLayout";
 import { Spinner } from "../components/Spinner";
@@ -37,8 +42,7 @@ export function RegisterPage() {
     void run(true, async () => {
       const usernameError = validateUsername(username);
       const passwordError = validatePassword(password);
-      const confirmError: AuthValidationError | null =
-        confirmPassword.length > 0 && confirmPassword !== password ? "confirmMismatch" : null;
+      const confirmError = validateConfirmPassword(confirmPassword, password);
 
       setFieldErrors({
         username: usernameError ?? undefined,

@@ -210,7 +210,7 @@ describe("authentication routes and forms", () => {
     expect(screen.getByTestId("location")).toHaveTextContent("/");
   });
 
-  it("validates registration fields, including optional confirm password", async () => {
+  it("validates registration fields, including required confirm password", async () => {
     const user = userEvent.setup();
     const { controller } = renderApp({ initialPath: "/register", me: null });
     await screen.findByRole("heading", { name: "Create an account" });
@@ -222,22 +222,24 @@ describe("authentication routes and forms", () => {
     await user.click(screen.getByRole("button", { name: "Register" }));
     expect(await screen.findByText("Username is required.")).toBeInTheDocument();
     expect(screen.getByText("Password is required.")).toBeInTheDocument();
+    expect(screen.getByText("Please confirm your password.")).toBeInTheDocument();
     expect(controller.requests.filter((r) => r.url === "/api/auth/register")).toHaveLength(0);
 
     await user.type(screen.getByLabelText("Username"), "user@example.com");
     await user.type(screen.getByLabelText("Password"), "password123");
-    await user.type(screen.getByLabelText(/Confirm password/), "different123");
+    await user.type(screen.getByLabelText("Confirm password"), "different123");
     await user.click(screen.getByRole("button", { name: "Register" }));
     expect(await screen.findByText("Passwords do not match.")).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Username"), { target: { value: "a".repeat(255) } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "a".repeat(73) } });
-    fireEvent.change(screen.getByLabelText(/Confirm password/), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "" } });
     await user.click(screen.getByRole("button", { name: "Register" }));
     expect(
       await screen.findByText("Username must be 3–254 characters with no spaces."),
     ).toBeInTheDocument();
     expect(screen.getByText("Password must be 8–72 characters.")).toBeInTheDocument();
+    expect(screen.getByText("Please confirm your password.")).toBeInTheDocument();
     expect(controller.requests.filter((r) => r.url === "/api/auth/register")).toHaveLength(0);
   });
 
@@ -305,6 +307,7 @@ describe("authentication routes and forms", () => {
 
     await user.type(screen.getByLabelText("Имя пользователя"), "user@example.com");
     await user.type(screen.getByLabelText("Пароль"), "password123");
+    await user.type(screen.getByLabelText("Подтвердите пароль"), "password123");
     await user.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
 
     await screen.findByLabelText("Текст встречи");
@@ -323,6 +326,7 @@ describe("authentication routes and forms", () => {
     await screen.findByRole("heading", { name: "Create an account" });
     await user.type(screen.getByLabelText("Username"), "taken");
     await user.type(screen.getByLabelText("Password"), "password123");
+    await user.type(screen.getByLabelText("Confirm password"), "password123");
     await user.click(screen.getByRole("button", { name: "Register" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Username is already taken.");
@@ -361,6 +365,7 @@ describe("authentication routes and forms", () => {
     await screen.findByRole("heading", { name: "Создание аккаунта" });
     await user.type(screen.getByLabelText("Имя пользователя"), "alice");
     await user.type(screen.getByLabelText("Пароль"), "password123");
+    await user.type(screen.getByLabelText("Подтвердите пароль"), "password123");
     await user.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
     await screen.findByRole("heading", { name: "Настройки" });
     expect(screen.getByTestId("location")).toHaveTextContent("/settings");
