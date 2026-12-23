@@ -226,8 +226,10 @@ describe("workspace options, loading and results", () => {
     fireEvent.submit(form);
     fireEvent.submit(form);
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Summarizing…");
-    expect(screen.getAllByTestId("spinner").length).toBeGreaterThan(0);
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Summarizing…");
+    expect(status).toHaveClass("sr-only");
+    expect(screen.getAllByTestId("spinner")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Summarize" })).toBeDisabled();
     expect(controller.requests.filter((r) => r.url === "/api/summaries")).toHaveLength(1);
     expect(controller.requests.find((r) => r.url === "/api/summaries")?.body).toMatchObject({
@@ -252,7 +254,7 @@ describe("workspace options, loading and results", () => {
     expect(controller.requests.filter((r) => r.url === "/api/summaries")).toHaveLength(1);
   });
 
-  it("renders summary, conditional owner/deadline, cached badge, detected language and empty tasks", async () => {
+  it("renders summary, conditional owner/deadline, detected language and empty tasks without a cached badge", async () => {
     const user = userEvent.setup();
     let response = createSummaryResponse({
       summary: "Line one\nLine two",
@@ -275,22 +277,32 @@ describe("workspace options, loading and results", () => {
     await user.click(screen.getByRole("button", { name: "Summarize" }));
 
     const panel = await screen.findByTestId("result-panel");
-    expect(within(panel).getByRole("heading", { name: "Meeting Summary" })).toBeInTheDocument();
-    expect(within(panel).getByRole("heading", { name: "Tasks" })).toBeInTheDocument();
+    expect(within(panel).getByRole("heading", { name: "Краткое содержание встречи" })).toBeInTheDocument();
+    expect(within(panel).getByRole("heading", { name: "Задачи" })).toBeInTheDocument();
+    expect(within(panel).queryByRole("heading", { name: "Meeting Summary" })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("heading", { name: "Tasks" })).not.toBeInTheDocument();
     const summaryText = within(panel).getByText(/Line one/);
     expect(summaryText.textContent).toBe("Line one\nLine two");
     expect(summaryText).toHaveClass("whitespace-pre-wrap");
     expect(summaryText).toHaveClass("break-words");
-    expect(within(panel).getByText("From cache")).toBeInTheDocument();
+    expect(within(panel).queryByText("From cache")).not.toBeInTheDocument();
+    expect(within(panel).queryByText("Из кэша")).not.toBeInTheDocument();
     expect(within(panel).getByText(/Detected language: Russian/)).toBeInTheDocument();
     expect(within(panel).getByText("Anya — Task A")).toBeInTheDocument();
-    expect(within(panel).getByText("Deadline: Friday")).toBeInTheDocument();
+    expect(within(panel).getByText("Срок: Friday")).toBeInTheDocument();
     expect(within(panel).getByText("Task B")).toBeInTheDocument();
     expect(within(panel).getByText("Boris — Task C")).toBeInTheDocument();
     expect(within(panel).getByText("Task D")).toBeInTheDocument();
-    expect(within(panel).getByText("Deadline: Monday")).toBeInTheDocument();
+    expect(within(panel).getByText("Срок: Monday")).toBeInTheDocument();
     expect(within(panel).queryByText(/Unknown/)).not.toBeInTheDocument();
-    expect(within(panel).getAllByText(/^Deadline:/)).toHaveLength(2);
+    expect(within(panel).queryByText(/^Deadline:/)).not.toBeInTheDocument();
+    expect(within(panel).getAllByText(/^Срок:/)).toHaveLength(2);
+    await user.click(within(panel).getByRole("button", { name: "Copy summary" }));
+    await waitFor(async () =>
+      expect(await navigator.clipboard.readText()).toBe(
+        "Краткое содержание встречи\nLine one\nLine two\n\nЗадачи\n- Anya — Task A\n  Срок: Friday\n- Task B\n- Boris — Task C\n- Task D\n  Срок: Monday",
+      ),
+    );
     expect(textarea).toHaveValue("Raw notes  ");
 
     response = createSummaryResponse({
@@ -305,6 +317,130 @@ describe("workspace options, loading and results", () => {
       ),
     );
     expect(screen.getByTestId("result-panel")).toHaveTextContent("Detected language: Unknown");
+  });
+
+  it("copies the whole result from a hover-only button in the result panel", async () => {
+    const user = userEvent.setup();
+    renderApp({
+      me: createMe(),
+      handler: (request) =>
+        request.url === "/api/summaries"
+          ? {
+              status: 200,
+              body: createSummaryResponse({
+                summary: "Line one\nLine two",
+                tasks: [
+                  { title: "Task A", owner: "Anya", deadline: "Friday" },
+                  { title: "Task B", owner: null, deadline: null },
+                ],
+              }),
+            }
+          : null,
+    });
+    await workspaceReady();
+    fireEvent.change(screen.getByLabelText("Meeting transcript"), { target: { value: "Notes" } });
+    await user.click(screen.getByRole("button", { name: "Summarize" }));
+
+    const panel = await screen.findByTestId("result-panel");
+    const copyButton = within(panel).getByRole("button", { name: "Copy summary" });
+    expect(panel).toHaveClass("group");
+    expect(copyButton).toHaveClass("opacity-0");
+    expect(copyButton).toHaveClass("group-hover:opacity-100");
+    expect(copyButton.querySelector("svg")).toBeInTheDocument();
+
+    await user.click(copyButton);
+    await waitFor(async () =>
+      expect(await navigator.clipboard.readText()).toBe(
+        "Meeting Summary\nLine one\nLine two\n\nTasks\n- Anya — Task A\n  Deadline: Friday\n- Task B",
+      ),
+    );
+    expect(await within(panel).findByRole("status")).toHaveTextContent(
+      "Summary copied to clipboard.",
+    );
+  });
+
+  it("shows localized feedback when copying the result fails", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("denied"));
+    renderApp({
+      me: createMe(),
+      handler: (request) =>
+        request.url === "/api/summaries" ? { status: 200, body: createSummaryResponse() } : null,
+    });
+    await workspaceReady();
+    fireEvent.change(screen.getByLabelText("Meeting transcript"), { target: { value: "Notes" } });
+    await user.click(screen.getByRole("button", { name: "Summarize" }));
+
+    const panel = await screen.findByTestId("result-panel");
+    await user.click(within(panel).getByRole("button", { name: "Copy summary" }));
+    expect(await within(panel).findByRole("status")).toHaveTextContent(
+      "Could not copy summary.",
+    );
+  });
+
+  it("uses the summary language for result headings even when the UI language differs", async () => {
+    const user = userEvent.setup();
+    await resetI18n("ru");
+    renderApp({
+      me: createMe({ uiLanguage: "ru" }),
+      handler: (request) =>
+        request.url === "/api/summaries"
+          ? {
+              status: 200,
+              body: createSummaryResponse({
+                summary: "English summary",
+                tasks: [],
+                meta: { outputLanguage: "auto", detectedLanguage: "en" },
+              }),
+            }
+          : null,
+    });
+    await screen.findByLabelText("Текст встречи");
+    fireEvent.change(screen.getByLabelText("Текст встречи"), { target: { value: "Notes" } });
+    await user.click(screen.getByRole("button", { name: "Создать конспект" }));
+
+    const panel = await screen.findByTestId("result-panel");
+    expect(within(panel).getByRole("heading", { name: "Meeting Summary" })).toBeInTheDocument();
+    expect(within(panel).getByRole("heading", { name: "Tasks" })).toBeInTheDocument();
+    expect(
+      within(panel).queryByRole("heading", { name: "Краткое содержание встречи" }),
+    ).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("heading", { name: "Задачи" })).not.toBeInTheDocument();
+    expect(
+      within(panel).getByText("No tasks were identified in this meeting."),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).queryByText("Задачи на встрече не обсуждались."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("uses the detected language for headings even with an explicit output-language override", async () => {
+    const user = userEvent.setup();
+    renderApp({
+      me: createMe(),
+      handler: (request) =>
+        request.url === "/api/summaries"
+          ? {
+              status: 200,
+              body: createSummaryResponse({
+                summary: "English summary",
+                meta: { outputLanguage: "en", detectedLanguage: "ru" },
+              }),
+            }
+          : null,
+    });
+    await workspaceReady();
+    fireEvent.change(screen.getByLabelText("Meeting transcript"), { target: { value: "Notes" } });
+    await user.selectOptions(screen.getByLabelText("Output language"), "en");
+    await user.click(screen.getByRole("button", { name: "Summarize" }));
+
+    const panel = await screen.findByTestId("result-panel");
+    expect(
+      within(panel).getByRole("heading", { name: "Краткое содержание встречи" }),
+    ).toBeInTheDocument();
+    expect(within(panel).getByRole("heading", { name: "Задачи" })).toBeInTheDocument();
+    expect(within(panel).queryByRole("heading", { name: "Meeting Summary" })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("heading", { name: "Tasks" })).not.toBeInTheDocument();
   });
 });
 
@@ -389,7 +525,7 @@ describe("workspace errors, retry and quota", () => {
     expect(within(errorAlert).queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
   });
 
-  it("shows quota guidance at zero remaining, keeps submit enabled and renders cached hits", async () => {
+  it("shows quota guidance at zero remaining, keeps submit enabled and renders cached hits without a badge", async () => {
     const user = userEvent.setup();
     const me = createMe({ usage: { limit: 20, used: 20, remaining: 0 } });
     const { controller } = renderApp({
@@ -416,7 +552,7 @@ describe("workspace errors, retry and quota", () => {
     expect(screen.getByRole("button", { name: "Summarize" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Summarize" }));
     await screen.findByTestId("result-panel");
-    expect(screen.getByText("From cache")).toBeInTheDocument();
+    expect(screen.queryByText("From cache")).not.toBeInTheDocument();
     expect(controller.requests.filter((r) => r.url === "/api/summaries")).toHaveLength(1);
   });
 

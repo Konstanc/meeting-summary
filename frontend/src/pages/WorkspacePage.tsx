@@ -55,25 +55,27 @@ function WorkspaceContent({ maxInputChars }: { maxInputChars: number }) {
             />
 
             <div>
-              <label htmlFor="output-language-select" className="block text-sm font-medium text-slate-800">
-                {t("outputLanguage.label")}
-              </label>
-              <select
-                id="output-language-select"
-                value={summarizer.outputLanguage}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (isOutputLanguage(value)) summarizer.setOutputLanguage(value);
-                }}
-                aria-describedby={outputLanguageDescribedBy}
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm sm:max-w-xs"
-              >
-                {OUTPUT_LANGUAGES.map((language) => (
-                  <option key={language} value={language}>
-                    {t(OUTPUT_LANGUAGE_LABEL_KEYS[language])}
-                  </option>
-                ))}
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <label htmlFor="output-language-select" className="text-sm font-medium text-slate-800">
+                  {t("outputLanguage.label")}
+                </label>
+                <select
+                  id="output-language-select"
+                  value={summarizer.outputLanguage}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (isOutputLanguage(value)) summarizer.setOutputLanguage(value);
+                  }}
+                  aria-describedby={outputLanguageDescribedBy}
+                  className="h-7 w-auto rounded-md border border-slate-300 bg-white px-2 py-0 text-sm text-slate-900 shadow-sm"
+                >
+                  {OUTPUT_LANGUAGES.map((language) => (
+                    <option key={language} value={language}>
+                      {t(OUTPUT_LANGUAGE_LABEL_KEYS[language])}
+                    </option>
+                  ))}
+                </select>
+              </div>
               {summarizer.outputLanguage !== "auto" && (
                 <p id="output-language-override" className="mt-1 text-sm font-medium text-indigo-800">
                   {t("workspace.outputLanguageOverrideActive", {
@@ -105,13 +107,8 @@ function WorkspaceContent({ maxInputChars }: { maxInputChars: number }) {
                 <span>{t("workspace.summarizeButton")}</span>
               </button>
               {summarizer.loading && (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="flex items-center gap-2 text-sm text-slate-700"
-                >
-                  <Spinner />
-                  <span>{t("workspace.summarizing")}</span>
+                <div role="status" aria-live="polite" className="sr-only">
+                  {t("workspace.summarizing")}
                 </div>
               )}
             </div>
