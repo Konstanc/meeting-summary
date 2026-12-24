@@ -25,7 +25,7 @@ These names are the contract for scripts created in S0/S1. If a script name must
 
 - `npm run dev` — backend + frontend dev servers (Postgres started separately with `docker compose up -d`).
 - `npm run build` — build `shared`, type-check/build backend, build frontend (full local/CI verification).
-- `npm run build:vercel` — build `shared` then frontend only; this is the Vercel project build command (no backend artifact, no migration step).
+- `npm run build:vercel` — build `shared`, build the frontend, then emit the Vercel Build Output API tree in `.vercel/output` (bundled ESM function, copied migrations, static SPA, routes) via `scripts/build-vercel-output.mjs`; this is the Vercel project build command.
 - `npm run typecheck` — strict TypeScript check in all workspaces.
 - `npm test` — all backend unit, backend integration, and frontend tests; must pass offline with mocked AI and no real provider keys.
 - `npm run test:unit -w backend`

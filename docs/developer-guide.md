@@ -191,8 +191,9 @@ TypeScript is pinned to the latest 6.x (`6.0.3`) because `ts-jest` 29.4.15 (late
   package-lock.json
   tsconfig.base.json                 # shared strict TS options
   tsconfig.json                      # type-checks api/index.ts
-  tsconfig.api.json                  # TS config for the Vercel entry
-  vercel.json                        # build, output dir, function config, rewrites
+  tsconfig.vercel.json               # intermediate ESM compile config for the Vercel bundle
+  scripts/build-vercel-output.mjs    # bundles .vercel/output (function, static SPA, routes)
+  vercel.json                        # Vercel build command
   docker-compose.yml                 # local PostgreSQL 16 + test DB init mount
   docker/
     init/01-test-database.sql        # CREATE DATABASE meeting_summary_test
@@ -517,7 +518,7 @@ Privacy notes:
   4. Releases the lock and closes the client in `finally`.
   5. Throws a sanitized `MigrationError("Database migration failed")` on failure and logs only allowlisted fields (`event: "migration_failed"`, error name/code), never connection strings or SQL.
 - The runner is **idempotent**: Drizzle's journal table (`drizzle.__drizzle_migrations`) records applied migrations, so subsequent starts are no-ops. Concurrent starts serialize on the advisory lock.
-- Migrations folder resolution checks, in order: `<cwd>/backend/drizzle`, `<cwd>/drizzle`, `__dirname/../../drizzle`, `__dirname/../drizzle`, `__dirname/drizzle`; the first candidate containing `meta/_journal.json` wins. This works for local tsx/compiled runs and for the Vercel bundle (migrations included via `vercel.json` `includeFiles`). Tests can pass an explicit `migrationsFolder` option to `runMigrations` for disposable pending-migration fixtures.
+- Migrations folder resolution checks, in order: `<cwd>/backend/drizzle`, `<cwd>/drizzle`, `__dirname/../../drizzle`, `__dirname/../drizzle`, `__dirname/drizzle`; the first candidate containing `meta/_journal.json` wins. This works for local tsx/compiled runs and for the Vercel bundle (the build script copies `backend/drizzle` into `.vercel/output/functions/api.func/drizzle`). Tests can pass an explicit `migrationsFolder` option to `runMigrations` for disposable pending-migration fixtures.
 - Runtime queries use a separate `pg.Pool` built from `DATABASE_URL` (max 5 connections); migrations use their own direct client.
 
 ### 2.13 Mock mode
@@ -529,12 +530,12 @@ Privacy notes:
 
 ### 2.14 Vercel deployment model
 
-- **One project at the repo root**, configured by [`vercel.json`](../vercel.json):
-  - `buildCommand: "npm run build:vercel"` → builds `shared` and the frontend SPA only (`frontend/dist`). No backend artifact is produced and no manual migration step exists.
-  - `outputDirectory: "frontend/dist"`.
-  - `functions["api/index.ts"]`: `maxDuration: 60`, `includeFiles: "backend/drizzle/**"`.
-  - Vercel compiles `api/index.ts` using the root `tsconfig.json`, which emits CommonJS (`module: "CommonJS"`, `moduleResolution: "Node10"`) with decorator metadata enabled. Do not switch it to `ESNext`/`Bundler` unless root `package.json` becomes `"type": "module"` and all emitted relative imports use explicit file extensions; Vercel's Node runtime loads the compiled `.js` as CommonJS here.
-  - Rewrites: `/api/(.*)` → `/api` (the serverless function, original URL preserved so Nest's `api` global prefix matches), then `/(.*)` → `/index.html` for SPA deep-link fallback. Existing static files in `frontend/dist` are served before rewrites.
+- **One project at the repo root**, configured by [`vercel.json`](../vercel.json) with `"buildCommand": "npm run build:vercel"`.
+- `npm run build:vercel` builds `shared`, builds the frontend SPA (`frontend/dist`), then runs `scripts/build-vercel-output.mjs` to emit a complete Vercel **Build Output API** tree under `.vercel/output`:
+  - `scripts/build-vercel-output.mjs` compiles `api/index.ts` and `backend/src` with `tsconfig.vercel.json` (ESM, preserving `emitDecoratorMetadata` for NestJS DI), bundles the result and all runtime dependencies into `.vercel/output/functions/api.func/index.mjs` with esbuild, copies `backend/drizzle` into the function directory, and copies `frontend/dist` into `.vercel/output/static`.
+  - `.vercel/output/functions/api.func/.vc-config.json` sets `runtime: "nodejs24.x"`, `handler: "index.mjs"`, `launcherType: "Nodejs"`, `shouldAddHelpers: false`, `maxDuration: 60`.
+  - `.vercel/output/config.json` rewrites `^/api(?:/.*)?$` to `/api` (the function; Vercel invokes it with the original pathname so Nest's `api` prefix routes match), then `handle: "filesystem"` serves static assets, then `^/(.*)$` falls back to `/index.html` for SPA deep links.
+  - This custom bundle is required because Vercel's current Node runtime disables `require(esm)` while NestJS 12 is ESM-only, and its default TypeScript function build does not bundle extensionless relative imports. Do not remove the bundling step or rely on the default `api/index.ts` function auto-build.
 - `api/index.ts` initializes `createApp()` once per function instance through a module-level promise, so the Nest/Express app and migration check run on a cold start and are reused across invocations. If initialization rejects, the promise is cleared so a later invocation can retry, a sanitized `vercel_bootstrap_failed` log is emitted, and the caller receives a `500 INTERNAL_ERROR` JSON envelope instead of a crash.
 - `createApp()` builds the Express pipeline itself (request id, JSON-only mutation middleware, `express.json` with 1 MB limit, body-parser error mapper), creates the Nest app with `ExpressAdapter` and Nest's default body parser and logger disabled, sets the global prefix `api`, registers the global exception filter, and awaits `app.init()` (which runs migrations) before returning.
 - Because the SPA and API share one origin, there is no CORS configuration, no API base URL, and no `Origin` check. Cookies work as first-party cookies with `SameSite=Lax` and `Secure` in production.
@@ -758,7 +759,7 @@ To try the full product without any AI provider key:
 | `npm run test:unit` (root) | Builds `shared` then runs backend unit tests. | Same as backend unit. |
 | `npm run test:integration` (root) | Builds `shared` then runs backend integration tests. | Same as backend integration. |
 | `npm run build` (root) | Builds `shared`, compiles backend via `tsc -p tsconfig.json` to `backend/dist`, builds frontend (`tsc --noEmit && vite build`) to `frontend/dist`. | Node only. This is the full local/CI verification build. |
-| `npm run build:vercel` | Builds `shared` and the frontend only; this is the Vercel project build command (no backend artifact, no migration step). | Node only. |
+| `npm run build:vercel` | Builds `shared`, builds the frontend, then bundles `.vercel/output` (single ESM function, static SPA, migrations, routes) via `scripts/build-vercel-output.mjs`; this is the Vercel project build command. | Node only. |
 | `npm run db:generate -w backend -- --name <migration-name>` | Generates a new Drizzle SQL migration + journal/snapshot from `backend/src/db/schema.ts`. | Node only. |
 
 Focused runs: pass Jest options through npm, for example `npm run test:unit -w backend -- --runTestsByPath test/unit/config.spec.ts`, or `npm run test:integration -w backend -- --runTestsByPath test/integration/summaries.spec.ts`; for the frontend, `npm run test -w frontend -- src/lib/browserLanguage.test.ts`.
@@ -795,7 +796,7 @@ All automated tests are designed to run **offline** with no real OpenCode key: a
 | Submit returns `503 PROVIDER_KEY_MISSING` | No user OpenCode key, no `OPENCODE_API_KEY` in env, and `AI_MOCK_MODE` is false. Add an OpenCode key in `.env` or in Settings, enable mock mode locally, or use a cached request. |
 | `AI_MOCK_MODE must not be true when NODE_ENV is production` | Mock mode cannot run in production. Set `AI_MOCK_MODE=false` and configure `OPENCODE_API_KEY`. |
 | CORS errors or API requests to the wrong host | The SPA must call relative `/api`; use the Vite dev URL (5173) locally and the same-origin Vercel deployment in production. No CORS is configured by design. |
-| Vercel function fails with `SyntaxError: Cannot use import statement outside a module` for `/var/task/api/index.js` | The root `tsconfig.json` used by Vercel to compile `api/index.ts` must emit CommonJS (`"module": "CommonJS"`, `"moduleResolution": "Node10"`), matching `tsconfig.api.json`. Root `package.json` intentionally has no `"type": "module"`; keeping the API emit CommonJS also lets Node resolve the extensionless relative imports into `backend/src`. Redeploy after changing the config. |
+| Vercel function fails with `SyntaxError: Cannot use import statement outside a module` or `ERR_REQUIRE_ESM` for `@nestjs/*` | Vercel's Node runtime disables `require(esm)` and NestJS 12 is ESM-only, so the default `api/index.ts` function auto-build cannot run it. Do not rely on that build path: keep `npm run build:vercel` running `scripts/build-vercel-output.mjs` so Vercel deploys the bundled `.vercel/output` function (`index.mjs`) instead. Redeploy after ensuring the build produced `.vercel/output/config.json` and `.vercel/output/functions/api.func/index.mjs`. |
 
 ---
 
@@ -811,11 +812,11 @@ This runbook deploys the whole app — static SPA plus the NestJS `/api` functio
 | Framework preset | Other (`vercel.json` sets `"framework": null`) |
 | Install command | `npm install` |
 | Build command | `npm run build:vercel` (set in `vercel.json`) |
-| Build result | `shared/dist` (workspace package) and `frontend/dist` (static SPA). No backend artifact is built and there is no manual migration step. |
-| Serverless function | `api/index.ts` (catch-all for `/api/*`), `maxDuration: 60`, `includeFiles: "backend/drizzle/**"`; Vercel itself compiles/bundles the NestJS app, Drizzle, `pg`, and the provider SDKs imported from `api/index.ts` |
+| Build result | `shared/dist` (workspace package), `frontend/dist` (static SPA), and `.vercel/output` (Vercel Build Output API: bundled function, copied static files, copied Drizzle migrations, routing config). No manual migration step exists. |
+| Serverless function | `.vercel/output/functions/api.func/index.mjs`: one self-contained ESM bundle from `api/index.ts` + `backend/src` + runtime dependencies, `maxDuration: 60`, built by `scripts/build-vercel-output.mjs` with tsc (decorator metadata) and esbuild |
 | Runtime state | PostgreSQL only; no in-memory session, quota, or cache state |
-| Migrations | Automatic during function initialization on cold start (and on every local backend start), under a PostgreSQL advisory lock; SQL files bundled via `includeFiles` |
-| SPA routing | Rewrites send `/api/*` to the function and all other paths to `/index.html`; existing static files in `frontend/dist` are served first |
+| Migrations | Automatic during function initialization on cold start (and on every local backend start), under a PostgreSQL advisory lock; `backend/drizzle` is copied into the function directory as `drizzle/` |
+| SPA routing | `.vercel/output/config.json` routes `/api/*` to the function and falls back other paths to `/index.html`; static files from `frontend/dist` are served first |
 | Cookies | First-party cookie on the same origin: `ms_session`, `HttpOnly`, `Path=/`, `SameSite=Lax`, `Secure` in production, 30 days. No CORS, no API base URL, no `Origin` check. |
 
 ### 6.2 Step 1: Provision PostgreSQL
@@ -844,7 +845,7 @@ Do not use the test database here and do not set `TEST_DATABASE_URL` in the Verc
    - **Root Directory:** repository root (leave as `./`).
    - **Framework Preset:** `Other` (also enforced by `"framework": null` in `vercel.json`).
    - **Build Command:** `npm run build:vercel` (comes from `vercel.json`; override in the dashboard only if you need to and keep it in sync with the file).
-   - **Output Directory:** `frontend/dist`.
+   - **Output Directory:** leave the default/empty. The build emits a complete Build Output API tree at `.vercel/output`; do not set `frontend/dist` here.
    - **Install Command:** `npm install`.
    - **Node.js Version:** `24.x` or newer (at least 24.9; verified on 26.x).
 4. Add the environment variables in the next step before deploying (or redeploy after adding them). Vercel applies environment variable changes only to new deployments.
@@ -877,39 +878,39 @@ Notes:
 - Redeploy after adding or changing environment variables.
 - Use a separate set of credentials/database for Preview deployments if you enable them, so preview traffic cannot touch production data.
 
-### 6.5 Step 4: `vercel.json`, build, rewrites, and function bundle
+### 6.5 Step 4: `vercel.json`, build, routing, and function bundle
 
 The committed [`vercel.json`](../vercel.json) is:
 
 ```json
 {
-  "version": 2,
   "framework": null,
-  "buildCommand": "npm run build:vercel",
-  "outputDirectory": "frontend/dist",
-  "functions": {
-    "api/index.ts": {
-      "maxDuration": 60,
-      "includeFiles": "backend/drizzle/**"
-    }
-  },
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api" },
-    { "source": "/(.*)", "destination": "/index.html" }
-  ]
+  "buildCommand": "npm run build:vercel"
 }
 ```
 
-How it works:
+The build command (`scripts/build-vercel-output.mjs`) creates the Vercel Build Output API tree under `.vercel/output`, which Vercel automatically deploys:
 
-- **`buildCommand: "npm run build:vercel"`** runs `npm run build -w shared && npm run build -w frontend`: TypeScript compiles the shared package to `shared/dist`, then the frontend runs `tsc --noEmit && vite build` to produce `frontend/dist`. There is deliberately **no backend build artifact and no migration step in the build command**.
-- **`outputDirectory: "frontend/dist"`** is the static SPA deployment.
-- **`functions["api/index.ts"]`** builds one Node serverless function from the root `api/index.ts` (which imports the NestJS `AppModule` from `backend/src`). Vercel compiles/bundles that entry and its dependencies (NestJS, Express adapter, Drizzle, `pg`, `bcryptjs`, Zod, the `openai` SDK client for the OpenCode OpenAI-compatible API, and `@meeting-summary/shared`).
-  - **`maxDuration: 60`** gives the function up to 60 seconds. The default `AI_TIMEOUT_MS` of 30,000 ms is intentionally below this with headroom for initialization, database work, and overhead. If your Vercel plan limits function duration, lower `AI_TIMEOUT_MS` accordingly.
-  - **`includeFiles: "backend/drizzle/**"`** copies the committed migration SQL and `meta/` journal into the function bundle so the startup migration runner can find and apply them at runtime.
-- **`rewrites`** are applied in order after the filesystem check:
-  1. `/api/(.*)` → `/api`: all API traffic goes to the serverless function, with the original URL preserved so Nest's global `api` prefix and routes (`/api/auth/register`, `/api/summaries`, etc.) match. `/api/health` therefore returns `{"status":"ok"}` and is not caught by the SPA fallback.
-  2. `/(.*)` → `/index.html`: client-side routes such as `/login`, `/register`, and `/settings` return the SPA shell on direct load or reload, letting React Router handle them. Hashed assets under `frontend/dist/assets/` and other real files in the output directory are served by the filesystem before this fallback applies.
+```text
+.vercel/output/
+  config.json                       # version 3 routes (API rewrite, filesystem, SPA fallback)
+  static/                           # copied from frontend/dist
+  functions/api.func/
+    .vc-config.json                 # nodejs24.x, handler index.mjs, maxDuration 60
+    index.mjs                       # self-contained ESM bundle (NestJS + deps)
+    drizzle/                        # copied from backend/drizzle (SQL + meta journal)
+```
+
+Why a custom bundle is used:
+
+- Vercel's current Node.js runtime disables `require(esm)`, while NestJS 12 packages are ESM-only. Its default TypeScript function build also emits separate files with extensionless imports, which Node ESM cannot resolve. Relying on Vercel's native `api/index.ts` compilation therefore fails at startup (`Cannot use import statement outside a module` or `ERR_REQUIRE_ESM`).
+- **`scripts/build-vercel-output.mjs`** first compiles `api/index.ts` and `backend/src` with `tsconfig.vercel.json` to an intermediate ESM tree using `tsc`, preserving `emitDecoratorMetadata` (required by NestJS DI). It then bundles that tree and all runtime dependencies (NestJS, Express adapter, Drizzle, `pg`, `bcryptjs`, Zod, `openai`, and `@meeting-summary/shared`) into one ESM `index.mjs` with esbuild, defines `__dirname`/`__filename`/`require` for bundled CommonJS dependencies, copies `backend/drizzle` into the function directory as `drizzle/`, and copies `frontend/dist` into `static/`.
+- **`maxDuration: 60`** in the function config gives the function up to 60 seconds. The default `AI_TIMEOUT_MS` of 30,000 ms is intentionally below this with headroom for initialization, database work, and overhead. If your Vercel plan limits function duration, lower `AI_TIMEOUT_MS` accordingly.
+- **Routes in `.vercel/output/config.json`** are applied in order:
+  1. `^/api(?:/.*)?$` → `/api`: all API traffic goes to the function, with the original URL pathname preserved so Nest's global `api` prefix and routes (`/api/auth/register`, `/api/summaries`, etc.) match. `/api/health` therefore returns `{"status":"ok"}` and is not caught by the SPA fallback.
+  2. `handle: "filesystem"`: real files under `.vercel/output/static` (assets, favicons, `index.html`) are served directly.
+  3. `^/(.*)$` → `/index.html`: client-side routes such as `/login`, `/register`, and `/settings` return the SPA shell on direct load or reload, letting React Router handle them.
+- **Migrations** are read from the copied `drizzle/` directory because the resolver checks `<cwd>/drizzle` and `<__dirname>/drizzle`, both of which map to the function root in the deployed bundle.
 
 Function bootstrap (`api/index.ts`):
 
@@ -919,7 +920,7 @@ Function bootstrap (`api/index.ts`):
 
 Automatic startup migrations on Vercel:
 
-- The migration runner opens a dedicated `pg.Client` against `DIRECT_URL ?? DATABASE_URL` and takes the session-level advisory lock `pg_advisory_lock(727377001)`, runs Drizzle's migrator over the bundled `backend/drizzle` folder, releases the lock, and closes the client in `finally`, all before the first request in that instance is served.
+- The migration runner opens a dedicated `pg.Client` against `DIRECT_URL ?? DATABASE_URL` and takes the session-level advisory lock `pg_advisory_lock(727377001)`, runs Drizzle's migrator over the copied `drizzle` folder in the function root, releases the lock, and closes the client in `finally`, all before the first request in that instance is served.
 - It is idempotent: when the database is current, Drizzle's journal makes it a lightweight check. Concurrent cold starts serialize on the advisory lock; the first applies pending migrations and the others then see them as applied.
 - **Caveats:** the database role needs DDL privileges (schema/table/index creation and journal read/write); a schema change can lengthen the next cold start while migrations apply; a failed migration makes initialization return `500 INTERNAL_ERROR` until fixed. Typical cold starts without pending migrations add only a database round-trip and lock check to initialization.
 - The runner logs `event: "migration_complete"` on success and sanitized `event: "migration_failed"` metadata on failure. Check Vercel function logs if `/api/health` returns `500 INTERNAL_ERROR` (look for `migration_failed` then `vercel_bootstrap_failed`).
@@ -927,14 +928,14 @@ Automatic startup migrations on Vercel:
 ### 6.6 Step 5: Deploy and check startup migrations
 
 1. Commit and push (or trigger a deployment from the dashboard; if you use the Vercel CLI, `vercel --prod` from the repository root after linking the project).
-2. Verify the build log runs `npm run build:vercel` and completes the shared + frontend build.
+2. Verify the build log runs `npm run build:vercel`, completes the shared + frontend build, and writes `.vercel/output` (function bundle + static files + `drizzle/` + routing config).
 3. Open the deployed URL (`https://<your-project>.vercel.app`) once to trigger the function, or call `/api/health`:
    ```bash
    curl -sS -i "https://<your-project>.vercel.app/api/health"
    ```
    Expect `HTTP/2 200` (or `HTTP/1.1 200`) with `{"status":"ok"}`.
 4. In Vercel → Project → Logs (Functions), confirm the first request shows the migration completion log (for example `{"time":"…","event":"migration_complete","migration":"ok"}`) before request handling. On subsequent cold starts with no pending migrations, the check still runs and is a no-op.
-5. If you get `500 INTERNAL_ERROR`, inspect function logs for `migration_failed` / `vercel_bootstrap_failed`, then verify `DATABASE_URL`, `DIRECT_URL`, database reachability, DDL privileges, and that the deployment includes `backend/drizzle/**` (the committed `vercel.json`).
+5. If you get `500 INTERNAL_ERROR`, inspect function logs for `migration_failed` / `vercel_bootstrap_failed`, then verify `DATABASE_URL`, `DIRECT_URL`, database reachability, DDL privileges, and that the deployment includes the copied `drizzle/` folder inside the function bundle. If the logs show a module-loading error (`Cannot use import statement outside a module` or `ERR_REQUIRE_ESM`), confirm the deployment used the `.vercel/output` Build Output tree produced by `scripts/build-vercel-output.mjs` rather than Vercel's default `api/index.ts` function build.
 6. Open the app URL in a browser. Deep links `/login`, `/register`, and `/settings` should load (or redirect to `/login` with return-to for protected routes) and survive a hard reload.
 
 ### 6.7 Step 6: Smoke-test checklist (with curl)
@@ -1159,8 +1160,8 @@ This repository contains the complete Vercel configuration, build scripts, start
 
 When you perform the first real preview/production deployment:
 
-- Confirm the function bundle includes `backend/src` TypeScript, `@meeting-summary/shared`, NestJS decorators, and `backend/drizzle/**` migrations, then verify `/api/health`, static assets, deep-link reloads, cookies, and a `migration_complete` log on the first request.
-- Confirm the `/api/(.*)` → `/api` rewrite preserves the original `/api/...` URL for Nest routing. If the platform strips the path, switch to a catch-all API route file or adjust the rewrite destination while keeping the single-function model.
+- Confirm the deployed function bundle (`.vercel/output/functions/api.func/index.mjs`) includes the compiled `backend/src` code, `@meeting-summary/shared`, NestJS decorator metadata, and the copied `drizzle/` migrations, then verify `/api/health`, static assets, deep-link reloads, cookies, and a `migration_complete` log on the first request.
+- Confirm the `^/api(?:/.*)?$` → `/api` route preserves the original `/api/...` URL pathname for Nest routing. If the platform strips the path, adjust the Build Output route or add a catch-all route while keeping the single-function model.
 
 ---
 
@@ -1178,7 +1179,7 @@ When you perform the first real preview/production deployment:
 - Schema is authored in Drizzle (`backend/src/db/schema.ts`); SQL migrations are generated by `drizzle-kit generate` and committed with their journal/snapshot. Never edit applied migrations by hand.
 - Migrations run automatically on every process start — local backend starts and Vercel function cold starts — through a dedicated direct connection (`DIRECT_URL ?? DATABASE_URL`), a session-level PostgreSQL advisory lock (`pg_advisory_lock(727377001)`), and Drizzle's migrator. This removes any manual production migrate step and prevents concurrent instances from applying migrations in parallel.
 - Idempotency comes from Drizzle's migration journal. The lock is always released and the dedicated connection closed in `finally`. Failures abort initialization with a sanitized `MigrationError`; logs never include URLs or SQL.
-- Trade-offs, accepted and documented: the database role needs DDL privileges, and schema changes can increase the next cold start duration. The migration folder is bundled into the Vercel function via `includeFiles: "backend/drizzle/**"` and resolved robustly for local, compiled, and bundled layouts.
+- Trade-offs, accepted and documented: the database role needs DDL privileges, and schema changes can increase the next cold start duration. The migration folder is copied into the Vercel function bundle at `drizzle/` by `scripts/build-vercel-output.mjs` and resolved robustly for local, compiled, and bundled layouts.
 
 ### 7.3 Serverless constraints and single-project Vercel deployment
 
@@ -1511,7 +1512,7 @@ npm run test:integration -w backend        # backend integration tests (real tes
 npm run test -w frontend                   # frontend Vitest suites
 npm test                                   # shared build + backend unit + integration + frontend
 npm run build                              # shared + backend compile + frontend build
-npm run build:vercel                       # shared + frontend only (Vercel build)
+npm run build:vercel                       # shared + frontend + .vercel/output bundle
 npm run db:generate -w backend -- --name <migration-name>
 ```
 
@@ -1645,7 +1646,9 @@ The full repository tree is in [2.2 Repository layout](#22-repository-layout). K
 | [`backend/src/providers/`](../backend/src/providers) | Provider registry, key resolution, encryption, credentials, adapters. |
 | [`backend/src/auth/`](../backend/src/auth) | Registration, login, logout, sessions, cookies, guard, password hashing. |
 | [`api/index.ts`](../api/index.ts) | Vercel serverless entrypoint (lazy Nest singleton, clean bootstrap errors). |
-| [`vercel.json`](../vercel.json) | Vercel build command, output directory, function config, rewrites. |
+| [`vercel.json`](../vercel.json) | Vercel build command (`npm run build:vercel`; Build Output tree emitted to `.vercel/output`). |
+| [`scripts/build-vercel-output.mjs`](../scripts/build-vercel-output.mjs) | Bundles the Vercel function, copies migrations/static assets, writes Build Output config/routes. |
+| [`tsconfig.vercel.json`](../tsconfig.vercel.json) | Intermediate ESM TypeScript compile config for the Vercel function bundle. |
 | [`frontend/vite.config.ts`](../frontend/vite.config.ts) | Vite dev server (port 5173, `/api` proxy to localhost:3000) and Vitest config. |
 | [`frontend/src/i18n/en.ts`](../frontend/src/i18n/en.ts) / [`ru.ts`](../frontend/src/i18n/ru.ts) | Complete UI dictionaries. |
 | [`frontend/src/features/workspace/`](../frontend/src/features/workspace) | Summarizer state machine, transcript input/upload, result rendering, error alert. |

@@ -1,16 +1,4 @@
 {
-  "version": 2,
   "framework": null,
-  "buildCommand": "npm run build:vercel",
-  "outputDirectory": "frontend/dist",
-  "functions": {
-    "api/index.ts": {
-      "maxDuration": 60,
-      "includeFiles": "backend/drizzle/**"
-    }
-  },
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api" },
-    { "source": "/(.*)", "destination": "/index.html" }
-  ]
+  "buildCommand": "npm run build:vercel"
 }

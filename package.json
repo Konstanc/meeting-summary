@@ -14,7 +14,7 @@
     "predev": "npm run build -w shared",
     "dev": "concurrently -n backend,frontend -c blue,green \"npm run dev -w backend\" \"npm run dev -w frontend\"",
     "build": "npm run build -w shared && npm run build -w backend && npm run build -w frontend",
-    "build:vercel": "npm run build -w shared && npm run build -w frontend",
+    "build:vercel": "npm run build -w shared && npm run build -w frontend && node scripts/build-vercel-output.mjs",
     "typecheck": "npm run build -w shared && npm run typecheck -w shared && npm run typecheck -w backend && npm run typecheck -w frontend && tsc --noEmit -p tsconfig.api.json",
     "test": "npm run build -w shared && npm run test -w backend && npm run test -w frontend",
     "test:unit": "npm run build -w shared && npm run test:unit -w backend",
@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "concurrently": "^10.1.0",
+    "esbuild": "^0.28.2",
     "typescript": "^6.0.3"
   }
 }

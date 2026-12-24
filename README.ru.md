@@ -48,7 +48,7 @@ npm run build
 Приложение разворачивается как один проект Vercel из корня репозитория: React SPA и одна serverless-функция NestJS, обслуживающая `/api`.
 
 1. Создайте базу данных PostgreSQL (например, Neon или Vercel Postgres).
-2. Импортируйте репозиторий в Vercel, указав корневую директорию `./` (Node.js 24.x). Настройки сборки и маршрутизации уже заданы в [`vercel.json`](vercel.json).
+2. Импортируйте репозиторий в Vercel, указав корневую директорию `./` (Node.js 24.x). Настройки сборки и маршрутизации уже заданы в [`vercel.json`](vercel.json) и [`scripts/build-vercel-output.mjs`](scripts/build-vercel-output.mjs).
 3. Задайте переменные окружения для production:
    - `DATABASE_URL` — пуловое подключение к PostgreSQL
    - `DIRECT_URL` — прямое (непуловое) подключение; используется для миграций при запуске
