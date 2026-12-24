@@ -533,6 +533,7 @@ Privacy notes:
   - `buildCommand: "npm run build:vercel"` → builds `shared` and the frontend SPA only (`frontend/dist`). No backend artifact is produced and no manual migration step exists.
   - `outputDirectory: "frontend/dist"`.
   - `functions["api/index.ts"]`: `maxDuration: 60`, `includeFiles: "backend/drizzle/**"`.
+  - Vercel compiles `api/index.ts` using the root `tsconfig.json`, which emits CommonJS (`module: "CommonJS"`, `moduleResolution: "Node10"`) with decorator metadata enabled. Do not switch it to `ESNext`/`Bundler` unless root `package.json` becomes `"type": "module"` and all emitted relative imports use explicit file extensions; Vercel's Node runtime loads the compiled `.js` as CommonJS here.
   - Rewrites: `/api/(.*)` → `/api` (the serverless function, original URL preserved so Nest's `api` global prefix matches), then `/(.*)` → `/index.html` for SPA deep-link fallback. Existing static files in `frontend/dist` are served before rewrites.
 - `api/index.ts` initializes `createApp()` once per function instance through a module-level promise, so the Nest/Express app and migration check run on a cold start and are reused across invocations. If initialization rejects, the promise is cleared so a later invocation can retry, a sanitized `vercel_bootstrap_failed` log is emitted, and the caller receives a `500 INTERNAL_ERROR` JSON envelope instead of a crash.
 - `createApp()` builds the Express pipeline itself (request id, JSON-only mutation middleware, `express.json` with 1 MB limit, body-parser error mapper), creates the Nest app with `ExpressAdapter` and Nest's default body parser and logger disabled, sets the global prefix `api`, registers the global exception filter, and awaits `app.init()` (which runs migrations) before returning.
@@ -794,6 +795,7 @@ All automated tests are designed to run **offline** with no real OpenCode key: a
 | Submit returns `503 PROVIDER_KEY_MISSING` | No user OpenCode key, no `OPENCODE_API_KEY` in env, and `AI_MOCK_MODE` is false. Add an OpenCode key in `.env` or in Settings, enable mock mode locally, or use a cached request. |
 | `AI_MOCK_MODE must not be true when NODE_ENV is production` | Mock mode cannot run in production. Set `AI_MOCK_MODE=false` and configure `OPENCODE_API_KEY`. |
 | CORS errors or API requests to the wrong host | The SPA must call relative `/api`; use the Vite dev URL (5173) locally and the same-origin Vercel deployment in production. No CORS is configured by design. |
+| Vercel function fails with `SyntaxError: Cannot use import statement outside a module` for `/var/task/api/index.js` | The root `tsconfig.json` used by Vercel to compile `api/index.ts` must emit CommonJS (`"module": "CommonJS"`, `"moduleResolution": "Node10"`), matching `tsconfig.api.json`. Root `package.json` intentionally has no `"type": "module"`; keeping the API emit CommonJS also lets Node resolve the extensionless relative imports into `backend/src`. Redeploy after changing the config. |
 
 ---
 
