@@ -50,7 +50,10 @@ export async function runMigrations(
 ): Promise<{ applied: boolean; migrationsFolder: string }> {
   const migrationsFolder = options.migrationsFolder ?? resolveMigrationsFolder();
   const lockKey = options.lockKey ?? MIGRATION_ADVISORY_LOCK_KEY;
-  const client = new Client({ connectionString: directUrl });
+  const client = new Client({
+    connectionString: directUrl,
+    connectionTimeoutMillis: 10_000,
+  });
   let locked = false;
   try {
     await client.connect();

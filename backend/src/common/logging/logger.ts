@@ -27,6 +27,7 @@ const ALLOWED_LOG_KEYS = new Set([
   "port",
   "mockMode",
   "count",
+  "upstreamStatus",
 ]);
 
 type LogValue = string | number | boolean | null | undefined;

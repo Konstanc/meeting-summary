@@ -91,6 +91,22 @@ describe("classifyProviderError", () => {
     expect(classified.message).not.toContain("provider body");
   });
 
+  it("keeps only numeric upstream HTTP status metadata on classified errors", () => {
+    const classified = classifyProviderError(
+      Object.assign(new Error("raw secret oc_sk_secret"), { status: 401 }),
+    );
+    expect(classified).toBeInstanceOf(ProviderRequestError);
+    expect(classified.upstreamStatus).toBe(401);
+    expect(classified.message).toBe("AI_PROVIDER_ERROR");
+
+    const rateLimited = classifyProviderError({ statusCode: 429 });
+    expect(rateLimited).toBeInstanceOf(ProviderRateLimitError);
+    expect(rateLimited.upstreamStatus).toBe(429);
+
+    const nonNumeric = classifyProviderError({ status: "401" });
+    expect(nonNumeric.upstreamStatus).toBeUndefined();
+  });
+
   it("prefers timeout classification over rate-limit when both look applicable", () => {
     const classified = classifyProviderError({ name: "AbortError", status: 429 });
     expect(classified).toBeInstanceOf(ProviderTimeoutError);

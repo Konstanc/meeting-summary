@@ -37,7 +37,13 @@ export class DatabaseLifecycleService implements OnModuleDestroy {
       provide: PG_POOL,
       inject: [APP_CONFIG],
       useFactory: (config: AppConfig): Pool => {
-        const pool = new Pool({ connectionString: config.databaseUrl, max: 5 });
+        const pool = new Pool({
+          connectionString: config.databaseUrl,
+          max: 5,
+          // Fail fast instead of letting a stalled serverless invocation hit
+          // the platform function timeout.
+          connectionTimeoutMillis: 10_000,
+        });
         pool.on("error", (error) => {
           logErrorEvent({
             event: "db_pool_error",

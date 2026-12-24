@@ -6,11 +6,14 @@ export type ProviderErrorCode = "AI_TIMEOUT" | "AI_RATE_LIMITED" | "AI_PROVIDER_
  */
 export class ProviderAdapterError extends Error {
   readonly code: ProviderErrorCode;
+  /** Upstream HTTP status when known; safe to log (never a body or key). */
+  readonly upstreamStatus?: number;
 
-  constructor(code: ProviderErrorCode) {
+  constructor(code: ProviderErrorCode, upstreamStatus?: number) {
     super(code);
     this.name = "ProviderAdapterError";
     this.code = code;
+    this.upstreamStatus = upstreamStatus;
   }
 }
 
@@ -22,15 +25,15 @@ export class ProviderTimeoutError extends ProviderAdapterError {
 }
 
 export class ProviderRateLimitError extends ProviderAdapterError {
-  constructor() {
-    super("AI_RATE_LIMITED");
+  constructor(upstreamStatus?: number) {
+    super("AI_RATE_LIMITED", upstreamStatus);
     this.name = "ProviderRateLimitError";
   }
 }
 
 export class ProviderRequestError extends ProviderAdapterError {
-  constructor() {
-    super("AI_PROVIDER_ERROR");
+  constructor(upstreamStatus?: number) {
+    super("AI_PROVIDER_ERROR", upstreamStatus);
     this.name = "ProviderRequestError";
   }
 }
@@ -61,9 +64,16 @@ export function isProviderRateLimitError(error: unknown): boolean {
  * timeout/abort -> AI_TIMEOUT, upstream 429 -> AI_RATE_LIMITED, everything else
  * (auth, HTTP, network, malformed envelope) -> AI_PROVIDER_ERROR.
  */
+function providerHttpStatus(error: unknown): number | undefined {
+  const candidate = error as { status?: unknown; statusCode?: unknown } | null | undefined;
+  const status = candidate?.status ?? candidate?.statusCode;
+  return typeof status === "number" && Number.isFinite(status) ? status : undefined;
+}
+
 export function classifyProviderError(error: unknown): ProviderAdapterError {
   if (error instanceof ProviderAdapterError) return error;
+  const status = providerHttpStatus(error);
   if (isProviderTimeoutError(error)) return new ProviderTimeoutError();
-  if (isProviderRateLimitError(error)) return new ProviderRateLimitError();
-  return new ProviderRequestError();
+  if (isProviderRateLimitError(error)) return new ProviderRateLimitError(status);
+  return new ProviderRequestError(status);
 }

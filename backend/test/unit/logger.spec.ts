@@ -15,6 +15,7 @@ describe("allowlisted structured logger", () => {
       cache: "miss",
       outcome: "success",
       latencyMs: 42,
+      upstreamStatus: 401,
       usedOwnKey: false,
       transcript: "secret transcript text",
       apiKey: "sk-secret-key",
@@ -33,6 +34,7 @@ describe("allowlisted structured logger", () => {
       cache: "miss",
       outcome: "success",
       latencyMs: 42,
+      upstreamStatus: 401,
       usedOwnKey: false,
     });
     expect(safe).not.toHaveProperty("transcript");

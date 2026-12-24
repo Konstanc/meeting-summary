@@ -176,7 +176,20 @@ export class SummariesService {
           }
         }
         if (error instanceof AppError) throw error;
-        if (error instanceof ProviderAdapterError) throw new AppError(error.code);
+        if (error instanceof ProviderAdapterError) {
+          // Log only the sanitized error code and upstream HTTP status, never
+          // provider bodies/messages or credentials.
+          logEvent({
+            event: "provider_outcome",
+            requestId: context.requestId,
+            userId: user.id,
+            provider,
+            model,
+            code: error.code,
+            upstreamStatus: error.upstreamStatus,
+          });
+          throw new AppError(error.code);
+        }
         // Sanitized catch-all for any unexpected adapter failure (still one call, refunded).
         throw new AppError("AI_PROVIDER_ERROR");
       }

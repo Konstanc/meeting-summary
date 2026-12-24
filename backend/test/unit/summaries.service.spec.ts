@@ -683,16 +683,28 @@ describe("SummariesService", () => {
         expect(h.adapter.generateSummary).toHaveBeenCalledTimes(1);
 
         const events = stdoutEvents();
-        expect(events).toHaveLength(1);
-        expect(events[0]).toMatchObject({
-          event: "summary_outcome",
-          requestId: "req-fail",
-          userId: user.id,
-          provider: "opencode",
-          model: "deepseek-v4.1-flash",
-          cache: "miss",
-          outcome: code,
-        });
+        expect(events).toHaveLength(2);
+        expect(events).toContainEqual(
+          expect.objectContaining({
+            event: "provider_outcome",
+            requestId: "req-fail",
+            userId: user.id,
+            provider: "opencode",
+            model: "deepseek-v4.1-flash",
+            code,
+          }),
+        );
+        expect(events).toContainEqual(
+          expect.objectContaining({
+            event: "summary_outcome",
+            requestId: "req-fail",
+            userId: user.id,
+            provider: "opencode",
+            model: "deepseek-v4.1-flash",
+            cache: "miss",
+            outcome: code,
+          }),
+        );
         expect(stderrEvents()).toEqual([]);
         const logs = allLogs();
         expect(logs).not.toContain(transcriptMarker);
@@ -700,6 +712,25 @@ describe("SummariesService", () => {
         expect(logs).not.toContain("Hello");
       },
     );
+
+    it("logs the upstream HTTP status for provider request errors without the body", async () => {
+      h.adapter.generateSummary.mockRejectedValue(new ProviderRequestError(401));
+
+      const error = await captureServiceError(
+        h.service.summarize(user, makeBody(), { requestId: "req-upstream-status" }),
+      );
+
+      expect(error.code).toBe("AI_PROVIDER_ERROR");
+      expect(stdoutEvents()).toContainEqual(
+        expect.objectContaining({
+          event: "provider_outcome",
+          requestId: "req-upstream-status",
+          provider: "opencode",
+          code: "AI_PROVIDER_ERROR",
+          upstreamStatus: 401,
+        }),
+      );
+    });
 
     it("maps own-key provider failures without reserve or refund and makes one call", async () => {
       h.keyResolver.resolve.mockResolvedValue(OWN_RESOLVED);

@@ -20,6 +20,24 @@ function sendInternalError(res: ServerResponse): void {
 }
 
 /**
+ * The platform runtime must not consider the invocation finished when the
+ * handler callback returns: Express may still be awaiting async Nest work.
+ * Keep the handler promise pending until the response actually finishes.
+ */
+function waitForResponseEnd(res: ServerResponse): Promise<void> {
+  if (res.writableEnded || res.destroyed) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = (): void => {
+      res.off("finish", done);
+      res.off("close", done);
+      resolve();
+    };
+    res.once("finish", done);
+    res.once("close", done);
+  });
+}
+
+/**
  * Vercel serverless entrypoint. Initializes the shared Nest/Express app once
  * per function instance (including the startup migration runner). If
  * initialization fails, the cached promise is cleared so a later invocation can
@@ -37,6 +55,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     }
     const expressApp = await appPromise;
     expressApp(req as unknown as Request, res as unknown as Response);
+    await waitForResponseEnd(res);
   } catch (error) {
     logErrorEvent({
       event: "vercel_bootstrap_failed",
