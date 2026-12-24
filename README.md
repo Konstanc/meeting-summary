@@ -57,4 +57,6 @@ The app deploys as one Vercel project from the repository root: the React SPA pl
    - `OPENCODE_API_KEY` (optional if users add their own keys in Settings) and `OPENCODE_MODEL`
 4. Deploy. Migrations run automatically on cold start; verify `https://<your-app>/api/health`.
 
+## Other info
+
 For all environment variables, the full Vercel runbook, prompt design, limitations, and technical decisions, see the [developer guide](docs/developer-guide.md). Related docs: [binding specification](spec/meeting-summary.spec.md), [implementation plan](docs/implementation-plan.md), [project rules](AGENTS.md).
